@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Recompute archived metrics offline. Does not run an LLM or establish human gold."""
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -26,11 +27,21 @@ def main() -> None:
                 [r["pred_decision"] == "escalate" for r in rows],
             ),
         }
-        for key in ("intent_accuracy", "intent_macro_f1"):
-            if abs(result[key] - archived[key]) > 1e-12:
+        if type(archived["n"]) is not int or archived["n"] != result["n"]:
+            raise ValueError(f"Archived {system} n does not match predictions")
+        metrics = [
+            (key, result[key], archived[key])
+            for key in ("intent_accuracy", "intent_macro_f1")
+        ]
+        metrics.extend(
+            (f"escalate.{key}", value, archived["escalate"][key])
+            for key, value in result["escalate"].items()
+        )
+        for key, expected, saved in metrics:
+            if type(saved) not in (int, float) or not math.isclose(
+                expected, saved, rel_tol=0.0, abs_tol=1e-12
+            ):
                 raise ValueError(f"Archived {system} {key} does not match predictions")
-        if abs(result["escalate"]["f1"] - archived["escalate"]["f1"]) > 1e-12:
-            raise ValueError("Escalation F1 mismatch")
         print(json.dumps({"system": system, "evidence": "archived_weak_labels_not_human_gold", **result}))
 
 
