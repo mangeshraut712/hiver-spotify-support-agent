@@ -109,3 +109,24 @@ def test_support_agent_retrieval_mode(monkeypatch):
     assert output.reply == "Head to the album page and tap the green Shuffle button at the top!"
     assert output.reason == "rules+retrieval_copy"
     assert output.decision == "auto"
+
+
+def test_llm_escalation_without_a_usable_draft_recomposes_for_escalate(monkeypatch):
+    """An LLM that escalates but returns no draft must not ship the auto-style fallback reply."""
+    import spotify_agent.agent as agent_mod
+
+    historical = RetrievedExample(
+        pair_id="h-1",
+        customer_text="my playlist vanished",
+        brand_reply_text="Thanks for flagging this, we have restored the playlist for you now.",
+        score=0.9,
+    )
+    monkeypatch.setenv("AGENT_REPLY_MODE", "llm")
+    monkeypatch.setattr(agent_mod, "chat_json", lambda **kwargs: {"reply": "", "decision": "escalate"})
+    agent = SupportAgent(retriever=_StubRetriever([historical]), k=1, model="stub-model")
+
+    output = agent.run("my playlist vanished")
+
+    assert output.decision == "escalate"
+    assert output.reply == agent_mod.compose_reply("other", "my playlist vanished", [historical], "escalate")
+    assert output.reply != historical.brand_reply_text

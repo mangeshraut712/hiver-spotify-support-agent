@@ -157,6 +157,11 @@ class SupportAgent:
                     confidence = 0.68
                 if str(raw.get("decision") or "").strip().lower() == "escalate":
                     decision = "escalate"
+                    if reply is composed:
+                        # The fallback draft was written for the earlier decision (for
+                        # intent "other" an auto draft may reuse a historical reply)
+                        reply = compose_reply(intent, customer_text, examples, decision)
+                        composed = reply
 
         confidence = coerce_confidence(confidence, default=0.68)
         if intent in _SENSITIVE_INTENTS:
