@@ -265,7 +265,9 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             r"can'?t (log|sign) ?in|cannot (log|sign) ?in|password|locked out|csrf|"
             r"reset (my )?password|reset my pw|get my account back|unable to log|"
             r"won'?t let me (log|sign)|log ?in (with|using|via|through)|"
-            r"trying to do is log|sign-?in|logged out|don'?t know (my )?(password|email)",
+            r"trying to do is log|sign-?in|logged? ?out|signed? ?out|"
+            r"logg(?:ed|ing) (?:me )?out|sign(?:ed|ing) (?:me )?out|"
+            r"don'?t know (my )?(password|email)",
             t,
         )
     )
