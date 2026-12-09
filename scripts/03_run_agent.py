@@ -27,10 +27,16 @@ def get_system(name: str, retriever: ReplyRetriever):
     raise ValueError(name)
 
 
+def nonblank_text(value: str) -> str:
+    if not value.strip():
+        raise argparse.ArgumentTypeError("must contain non-whitespace characters")
+    return value
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--system", choices=["agent", "simple", "trivial"], default="agent")
-    parser.add_argument("--text", required=True)
+    parser.add_argument("--text", required=True, type=nonblank_text)
     parser.add_argument("--exclude-id", default=None)
     args = parser.parse_args()
 
