@@ -33,6 +33,8 @@ def sample_stratified(
     pairs["brand_reply_text"] = pairs["brand_reply_text"].fillna("").astype(str)
     pairs = pairs[pairs["customer_text"].str.len().gt(5)]
     pairs["stratum"] = pairs["customer_text"].map(assign_stratum)
+    if pairs.empty:
+        return pairs
     rng = seed
     chunks = []
     for _stratum, group in pairs.groupby("stratum"):
@@ -66,6 +68,9 @@ def main() -> None:
     sampled = sample_stratified(
         pairs, n=args.n, seed=args.seed, per_stratum=args.per_stratum
     )
+    if sampled.empty:
+        parser.error("No candidates were sampled; check the processed CSV and use a positive --n.")
+
     with args.out.open("w") as f:
         for _, row in sampled.iterrows():
             rec = {
