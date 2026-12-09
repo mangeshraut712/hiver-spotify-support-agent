@@ -17,13 +17,13 @@ from spotify_agent.baselines import SimpleBaseline, TrivialBaseline
 from spotify_agent.retrieve import ReplyRetriever
 
 
-def get_system(name: str, retriever: ReplyRetriever):
-    if name == "agent":
-        return SupportAgent(retriever)
-    if name == "simple":
-        return SimpleBaseline(retriever)
+def get_system(name: str):
     if name == "trivial":
         return TrivialBaseline()
+    if name == "agent":
+        return SupportAgent(ReplyRetriever.load())
+    if name == "simple":
+        return SimpleBaseline(ReplyRetriever.load())
     raise ValueError(name)
 
 
@@ -34,8 +34,7 @@ def main() -> None:
     parser.add_argument("--exclude-id", default=None)
     args = parser.parse_args()
 
-    retriever = ReplyRetriever.load()
-    system = get_system(args.system, retriever)
+    system = get_system(args.system)
     exclude = [args.exclude_id] if args.exclude_id else None
     out = system.run(args.text, exclude_pair_ids=exclude)
     print(json.dumps(out.model_dump(), indent=2))
