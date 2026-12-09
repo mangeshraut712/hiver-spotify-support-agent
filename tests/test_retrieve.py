@@ -84,3 +84,17 @@ def test_retriever_save_and_load(sample_pairs, tmp_path):
     # Loading from non-existent directory raises FileNotFoundError
     with pytest.raises(FileNotFoundError):
         ReplyRetriever.load(tmp_path / "non_existent")
+
+
+def test_retriever_custom_save_creates_only_the_requested_tree(sample_pairs, tmp_path, monkeypatch):
+    from spotify_agent import paths
+
+    blocked = tmp_path / "read-only-root"
+    blocked.write_text("not a directory")
+    monkeypatch.setattr(paths, "RAW_DIR", blocked / "raw")
+    index = tmp_path / "export" / "index"
+
+    retriever = ReplyRetriever.build(sample_pairs, min_df=1)
+    assert retriever.save(index) == index
+    assert ReplyRetriever.load(index).search("songs buffering", k=1)[0].pair_id == "pair_playback"
+    assert blocked.read_text() == "not a directory"
