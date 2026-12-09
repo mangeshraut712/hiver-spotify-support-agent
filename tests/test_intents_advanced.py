@@ -54,6 +54,19 @@ def test_lockout_priority_over_cancellation():
     assert esc is True
 
 
+def test_logged_out_reports_route_to_login_access():
+    """Signed/logged-out reports should be treated as login access issues."""
+    cases = [
+        "It logged me out and now I can't get back in",
+        "I got signed out of my account",
+        "App keeps logging me out on my phone",
+    ]
+    for text in cases:
+        intent, esc = rule_based_intent(text)
+        assert intent == "login_access"
+        assert esc is True
+
+
 def test_empty_and_nan_fallback_to_other():
     """Verify null, empty, whitespace, and NaN strings resolve safely to other."""
     assert keyword_intent(None) == "other"
