@@ -296,6 +296,34 @@ def test_judge_scores_and_isolated_failure(monkeypatch):
     assert metrics["examples"][1]["judge"]["pass_fail"] == "pass"
 
 
+@pytest.mark.parametrize(("limit", "count"), [(None, 2), (1, 1), (0, 0), (-1, None)])
+def test_label_assist_honors_candidate_limit(tmp_path, limit, count):
+    candidates = tmp_path / "candidates.jsonl"
+    candidates.write_text(
+        '{"customer_text": "Where can I find my playlists?"}\n'
+        '{"customer_text": "How do I turn on shuffle?"}\n'
+    )
+    output = tmp_path / "proposals.jsonl"
+    command = [
+        sys.executable,
+        str(ROOT / "scripts/04_label_assist.py"),
+        "--candidates",
+        str(candidates),
+        "--out",
+        str(output),
+    ]
+    if limit is not None:
+        command.extend(["--limit", str(limit)])
+    result = subprocess.run(command, capture_output=True, text=True)
+    if count is None:
+        assert result.returncode == 2
+        assert "--limit must be non-negative" in result.stderr
+        assert not output.exists()
+    else:
+        assert result.returncode == 0, result.stderr
+        assert len(output.read_text().splitlines()) == count
+
+
 def test_label_scripts_treat_string_false_as_false(monkeypatch):
     assist = _load_script("04_label_assist.py")
     captured = {}
