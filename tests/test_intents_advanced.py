@@ -105,3 +105,12 @@ def test_signout_questions_and_unrelated_words_are_not_lockouts():
     assert rule_based_intent("My playlist was designed outdoors")[0] != "login_access"
     assert rule_based_intent("I was assigned out of town")[0] != "login_access"
     assert rule_based_intent("How can I get back in? It logged me out") == ("login_access", True)
+
+
+def test_unrelated_status_questions_do_not_mask_an_access_problem():
+    for text in (
+        "I was logged out and can't get back in. How can I check my account?",
+        "How can I check my account? I got signed out.",
+        "How do I check if I'm signed out? The app keeps logging me out.",
+    ):
+        assert rule_based_intent(text) == ("login_access", True)
