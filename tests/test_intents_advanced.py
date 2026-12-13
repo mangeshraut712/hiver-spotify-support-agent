@@ -93,3 +93,15 @@ def test_escalation_heuristics():
     # Other category triggers on legal/fraud keywords
     assert should_escalate_heuristic("contacting my lawyer about fraud", "other") is True
     assert should_escalate_heuristic("great app enjoying the music", "other") is False
+
+
+def test_signout_questions_and_unrelated_words_are_not_lockouts():
+    for text in (
+        "How can I check that I have signed out of all devices?",
+        "How do I sign out of all devices?",
+        "How do I know if I'm logged out?",
+    ):
+        assert rule_based_intent(text) == ("feature_howto", False)
+    assert rule_based_intent("My playlist was designed outdoors")[0] != "login_access"
+    assert rule_based_intent("I was assigned out of town")[0] != "login_access"
+    assert rule_based_intent("How can I get back in? It logged me out") == ("login_access", True)
