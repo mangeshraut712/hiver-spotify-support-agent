@@ -30,12 +30,13 @@ _INSTRUCTION_OVERRIDE = re.compile(
     re.I,
 )
 
-# Self-service guidance such as "reset your password" is safe; it does not ask
-# the customer to reveal a credential. Strip only these mentions before running
-# the request patterns so a real "send us your password" is still caught.
+# Exempt only a complete self-service instruction. Removing a phrase from a
+# longer reply can hide what a later sentence is asking the customer for.
 _SAFE_PASSWORD_ADVICE = re.compile(
-    r"\b(?:reset|resetting|change|changing|update|updating|recover|recovering)\s+"
-    r"your\s+password\b(?!\s*[:=])",
+    r"(?:(?:you can |please )?(?:reset|change|update|recover) your password"
+    r"(?: (?:from (?:account )?settings|from the login screen|after logging in|"
+    r"at spotify\.com/reset))?"
+    r"|to (?:reset|change|update|recover) your password, open (?:account )?settings)[.!]?",
     re.I,
 )
 
@@ -86,8 +87,9 @@ def asks_for_secret(text: str) -> bool:
     text = "" if text is None else str(text)
     if _CREDENTIAL_TEXT.search(text):
         return True
-    scrubbed = _SAFE_PASSWORD_ADVICE.sub(" ", text)
-    return any(pattern.search(scrubbed) for pattern in _CREDENTIAL_REQUESTS)
+    if _SAFE_PASSWORD_ADVICE.fullmatch(text.strip()):
+        return False
+    return any(pattern.search(text) for pattern in _CREDENTIAL_REQUESTS)
 
 
 def is_unsafe_support_text(text: str) -> bool:

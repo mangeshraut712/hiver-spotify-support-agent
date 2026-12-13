@@ -40,3 +40,16 @@ def test_safe_advice_does_not_mask_a_disclosure_request() -> None:
     text = "Please send us your password to reset your password."
     assert asks_for_secret(text) is True
     assert sanitize_model_reply(text) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "We reset your password.",
+        "You can reset your password from Settings. Further action is required.",
+        "Reset your password at an unverified location.",
+    ],
+)
+def test_only_standalone_self_service_guidance_is_exempt(text: str) -> None:
+    assert is_unsafe_support_text(text)
+    assert sanitize_model_reply(text) is None
