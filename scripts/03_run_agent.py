@@ -17,14 +17,14 @@ from spotify_agent.baselines import SimpleBaseline, TrivialBaseline
 from spotify_agent.retrieve import ReplyRetriever
 
 
-def get_system(name: str):
+def get_system(name: str, retriever: ReplyRetriever | None = None):
     if name == "trivial":
         return TrivialBaseline()
-    if name == "agent":
-        return SupportAgent(ReplyRetriever.load())
-    if name == "simple":
-        return SimpleBaseline(ReplyRetriever.load())
-    raise ValueError(name)
+    if name not in ("agent", "simple"):
+        raise ValueError(name)
+    if retriever is None:
+        retriever = ReplyRetriever.load()
+    return SupportAgent(retriever) if name == "agent" else SimpleBaseline(retriever)
 
 
 def main() -> None:
