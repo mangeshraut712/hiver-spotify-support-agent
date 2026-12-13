@@ -1,6 +1,7 @@
 """Run the setup script with only synthetic environment-file fixtures."""
 
 import shutil
+import stat
 import subprocess
 import tempfile
 import unittest
@@ -20,9 +21,13 @@ class SetupEnvCLI(unittest.TestCase):
         (self.project / ".env.example").write_text(self.template, encoding="utf-8")
         self.env_path = self.project / ".env"
 
+    def test_setup_script_is_executable(self):
+        script = ROOT / "scripts/00_setup_env.sh"
+        self.assertTrue(script.stat().st_mode & stat.S_IXUSR)
+
     def run_setup(self):
         return subprocess.run(
-            ["./scripts/00_setup_env.sh"],
+            ["bash", "scripts/00_setup_env.sh"],
             cwd=self.project,
             capture_output=True,
             text=True,
