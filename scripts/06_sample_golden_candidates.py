@@ -32,9 +32,9 @@ def sample_stratified(
     pairs["customer_text"] = pairs["customer_text"].fillna("").astype(str)
     pairs["brand_reply_text"] = pairs["brand_reply_text"].fillna("").astype(str)
     pairs = pairs[pairs["customer_text"].str.len().gt(5)]
-    pairs["stratum"] = pairs["customer_text"].map(assign_stratum)
     if pairs.empty:
         return pairs
+    pairs["stratum"] = pairs["customer_text"].map(assign_stratum)
     rng = seed
     chunks = []
     for _stratum, group in pairs.groupby("stratum"):
@@ -63,13 +63,15 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=GOLDEN_DIR / "candidates.jsonl")
     args = parser.parse_args()
 
+    if args.n <= 0 or args.per_stratum <= 0:
+        parser.error("--n and --per-stratum must be positive")
     ensure_dirs()
     pairs = load_pairs_csv()
     sampled = sample_stratified(
         pairs, n=args.n, seed=args.seed, per_stratum=args.per_stratum
     )
     if sampled.empty:
-        parser.error("No candidates were sampled; check the processed CSV and use a positive --n.")
+        parser.error("No candidates were sampled. Check the CSV for customer_text with more than 5 characters.")
 
     with args.out.open("w") as f:
         for _, row in sampled.iterrows():

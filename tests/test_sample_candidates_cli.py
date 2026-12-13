@@ -17,7 +17,7 @@ def run_sampler(project, rows):
     (project / "scripts").mkdir()
     (project / "data/processed").mkdir(parents=True)
     shutil.copy(ROOT / "scripts/06_sample_golden_candidates.py", project / "scripts")
-    shutil.copytree(ROOT / "src", project / "src")
+    shutil.copytree(ROOT / "src/spotify_agent", project / "src/spotify_agent")
     with (project / "data/processed/spotify_pairs.csv").open(
         "w", newline="", encoding="utf-8"
     ) as handle:
@@ -44,6 +44,7 @@ def test_no_eligible_rows_preserves_existing_output(tmp_path, rows):
     result, output = run_sampler(tmp_path, rows)
     assert result.returncode != 0
     assert "No candidates were sampled" in result.stderr
+    assert "more than 5 characters" in result.stderr
     assert "Traceback" not in result.stderr
     assert output.read_text(encoding="utf-8") == '{"id":"previous"}\n'
 
