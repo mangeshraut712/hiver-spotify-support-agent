@@ -22,7 +22,7 @@ class SetupEnvCLI(unittest.TestCase):
 
     def run_setup(self):
         return subprocess.run(
-            ["bash", "scripts/00_setup_env.sh"],
+            ["./scripts/00_setup_env.sh"],
             cwd=self.project,
             capture_output=True,
             text=True,
