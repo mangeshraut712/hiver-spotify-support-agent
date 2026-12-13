@@ -266,7 +266,9 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
     # message still needs escalation.
     reports = re.sub(
         r"\bhow (?:do i|can i|to) (?:check|tell|know|confirm|verify|see|ensure|make sure) "
-        r"(?:(?:if|whether|that) )?(?:i(?:'m|'ve| am| have)|i) (?:signed|logged)[ -]out\b",
+        r"(?:(?:if|whether|that) )?"
+        r"(?:i(?:['’]?(?:m|ve)| am| have| was)?|my account (?:is|was|has)) "
+        r"(?:been )?(?:(?:still|fully|already|really|actually) )?(?:signed|logged)[ -]out\b",
         "",
         t,
     )
