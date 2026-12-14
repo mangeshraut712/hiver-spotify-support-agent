@@ -124,7 +124,8 @@ class ReplyRetriever:
             return []
         transformed = self.vectorizer.transform([query_text])
         sims = cosine_similarity(transformed, self.matrix).ravel()
-        order = sims.argsort()[::-1]
+        # Equal scores keep corpus order, making the copied top reply reproducible.
+        order = (-sims).argsort(kind="stable")
         results: list[RetrievedExample] = []
         for idx in order:
             position = int(idx)

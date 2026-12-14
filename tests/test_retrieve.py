@@ -84,3 +84,15 @@ def test_retriever_save_and_load(sample_pairs, tmp_path):
     # Loading from non-existent directory raises FileNotFoundError
     with pytest.raises(FileNotFoundError):
         ReplyRetriever.load(tmp_path / "non_existent")
+
+
+def test_retrieval_ties_keep_corpus_order_after_score_ranking():
+    pairs = pd.DataFrame([
+        {"pair_id": "lower", "customer_tweet_id": "0", "customer_text": "playlist music streaming", "brand_reply_text": "A lower ranked reply"},
+        {"pair_id": "first", "customer_tweet_id": "1", "customer_text": "private playlist", "brand_reply_text": "The first matching reply"},
+        {"pair_id": "second", "customer_tweet_id": "2", "customer_text": "private playlist", "brand_reply_text": "The second matching reply"},
+    ])
+    retriever = ReplyRetriever.build(pairs, min_df=1)
+    assert [row.pair_id for row in retriever.search("private playlist")] == ["first", "second", "lower"]
+    assert [row.pair_id for row in retriever.search("private playlist", k=1)] == ["first"]
+    assert [row.pair_id for row in retriever.search("private playlist", exclude_pair_ids=["first"])] == ["second", "lower"]
