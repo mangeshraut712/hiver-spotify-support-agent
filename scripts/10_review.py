@@ -173,6 +173,8 @@ def main():
     else:
         metrics = json.loads((ROOT / "results/metrics_agent.json").read_text())
         predictions = {r["id"]: r for r in metrics["examples"] if r.get("judge")}
+        if not predictions:
+            raise SystemExit("No judged agent replies are available; agreement requires a judged evaluation.")
         rows = list(csv.DictReader((ROOT / "eval/review/replies.csv").open()))
         validate(rows, predictions)
         human, judge = [], []
