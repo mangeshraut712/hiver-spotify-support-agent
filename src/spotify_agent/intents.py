@@ -148,9 +148,17 @@ def _contains_keyword(text: str, keyword: str) -> bool:
     return re.search(pattern, text) is not None
 
 
+_APOSTROPHES = str.maketrans({"\u2019": "'", "\u2018": "'", "\u02bc": "'", "`": "'"})
+
+
+def _fold_apostrophes(text: str) -> str:
+    """Phone keyboards type curly apostrophes; the rules below match ASCII ones."""
+    return text.translate(_APOSTROPHES)
+
+
 def keyword_intent(text: str) -> str:
     """Return the first matching intent by keyword priority, else other."""
-    lowered = str(text if text is not None else "").lower()
+    lowered = _fold_apostrophes(str(text if text is not None else "")).lower()
     if lowered in {"nan", "none"}:
         return "other"
     priority = [
@@ -171,7 +179,7 @@ def keyword_intent(text: str) -> str:
 
 def rule_based_intent(text: str) -> tuple[str, bool]:
     """Stronger regex rules for the agent. Returns (intent, escalate_hint)."""
-    t = str(text if text is not None else "").lower()
+    t = _fold_apostrophes(str(text if text is not None else "")).lower()
     original = str(text if text is not None else "")
 
     # Resolved / gratitude — even if the tweet casually mentions past hacking.
