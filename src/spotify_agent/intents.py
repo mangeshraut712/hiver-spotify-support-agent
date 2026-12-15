@@ -268,12 +268,26 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
     if "premium cancelled" in t and re.search(r"member|dad|family", t):
         return "family_duo_plan", True
 
+    # Checking sign-out status is a how-to request. Independent lockout
+    # signals (such as being unable to sign in) still take priority.
+    # Ignore only the status phrase itself. A separate report in the same
+    # message still needs escalation.
+    reports = re.sub(
+        r"\bhow (?:do i|can i|to) (?:check|tell|know|confirm|verify|see|ensure|make sure) "
+        r"(?:(?:if|whether|that) )?"
+        r"(?:i(?:['’]?(?:m|ve)| am| have| was)?|my account (?:is|was|has)) "
+        r"(?:been )?(?:(?:still|fully|already|really|actually) )?(?:signed|logged)[ -]out\b",
+        "",
+        t,
+    )
     login_signal = bool(
-        re.search(
+        re.search(r"\b(?:logg|sign)(?:ed|ing)(?: me)?[ -]?out\b", reports)
+        or re.search(
             r"can'?t (log|sign) ?in|cannot (log|sign) ?in|password|locked out|csrf|"
             r"reset (my )?password|reset my pw|get my account back|unable to log|"
             r"won'?t let me (log|sign)|log ?in (with|using|via|through)|"
-            r"trying to do is log|sign-?in|logged out|don'?t know (my )?(password|email)",
+            r"trying to do is log|sign-?in|"
+            r"don'?t know (my )?(password|email)",
             t,
         )
     )

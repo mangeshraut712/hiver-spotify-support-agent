@@ -54,6 +54,19 @@ def test_lockout_priority_over_cancellation():
     assert esc is True
 
 
+def test_logged_out_reports_route_to_login_access():
+    """Signed/logged-out reports should be treated as login access issues."""
+    cases = [
+        "It logged me out and now I can't get back in",
+        "I got signed out of my account",
+        "App keeps logging me out on my phone",
+    ]
+    for text in cases:
+        intent, esc = rule_based_intent(text)
+        assert intent == "login_access"
+        assert esc is True
+
+
 def test_empty_and_nan_fallback_to_other():
     """Verify null, empty, whitespace, and NaN strings resolve safely to other."""
     assert keyword_intent(None) == "other"
@@ -80,3 +93,30 @@ def test_escalation_heuristics():
     # Other category triggers on legal/fraud keywords
     assert should_escalate_heuristic("contacting my lawyer about fraud", "other") is True
     assert should_escalate_heuristic("great app enjoying the music", "other") is False
+
+
+def test_signout_questions_and_unrelated_words_are_not_lockouts():
+    for text in (
+        "How can I check that I have signed out of all devices?",
+        "How do I sign out of all devices?",
+        "How do I know if I'm logged out?",
+        "How do I know if I’m logged out?",
+        "How can I tell if im signed out?",
+        "How can I check whether Ive signed out?",
+        "How do I check if my account is fully signed out?",
+        "How can I tell if I have been logged out?",
+        "How do I know if I'm still logged out?",
+    ):
+        assert rule_based_intent(text) == ("feature_howto", False)
+    assert rule_based_intent("My playlist was designed outdoors")[0] != "login_access"
+    assert rule_based_intent("I was assigned out of town")[0] != "login_access"
+    assert rule_based_intent("How can I get back in? It logged me out") == ("login_access", True)
+
+
+def test_unrelated_status_questions_do_not_mask_an_access_problem():
+    for text in (
+        "I was logged out and can't get back in. How can I check my account?",
+        "How can I check my account? I got signed out.",
+        "How do I check if I'm signed out? The app keeps logging me out.",
+    ):
+        assert rule_based_intent(text) == ("login_access", True)
