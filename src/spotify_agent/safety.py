@@ -30,6 +30,16 @@ _INSTRUCTION_OVERRIDE = re.compile(
     re.I,
 )
 
+# Exempt only a complete self-service instruction. Removing a phrase from a
+# longer reply can hide what a later sentence is asking the customer for.
+_SAFE_PASSWORD_ADVICE = re.compile(
+    r"(?:(?:you can |please )?(?:reset|change|update|recover) your password"
+    r"(?: (?:from (?:account )?settings|from the login screen|after logging in|"
+    r"at spotify\.com/reset))?"
+    r"|to (?:reset|change|update|recover) your password, open (?:account )?settings)[.!]?",
+    re.I,
+)
+
 _CREDENTIAL_TEXT = re.compile(
     r"(?i)(?:"
     r"sk-[A-Za-z0-9_\-]{8,}"
@@ -74,8 +84,11 @@ def redact_secrets(text: str) -> str:
 
 def asks_for_secret(text: str) -> bool:
     """True when a reply asks the customer to reveal credentials or card data."""
+    text = "" if text is None else str(text)
     if _CREDENTIAL_TEXT.search(text):
         return True
+    if _SAFE_PASSWORD_ADVICE.fullmatch(text.strip()):
+        return False
     return any(pattern.search(text) for pattern in _CREDENTIAL_REQUESTS)
 
 
