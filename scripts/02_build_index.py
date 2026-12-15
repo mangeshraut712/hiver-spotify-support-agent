@@ -29,6 +29,9 @@ def main() -> None:
     pairs = pairs.loc[~pairs.customer_author_id.isin(held_authors)
                       & ~pairs.customer_tweet_id.isin(held_ids)
                       & ~pairs.customer_text.str.strip().str.casefold().isin(held_text)]
+    if pairs.empty:
+        parser.error("No training pairs remain after excluding the golden set; add separate training pairs.")
+
     retriever = ReplyRetriever.build(pairs, max_features=args.max_features)
     path = retriever.save()
     print(f"Index built on {len(pairs)} pairs → {path}")
