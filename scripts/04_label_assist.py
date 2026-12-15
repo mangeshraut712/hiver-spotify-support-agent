@@ -60,15 +60,17 @@ def main() -> None:
     parser.add_argument("--candidates", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--use-llm", action="store_true")
-    parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--limit", type=int, help="Maximum number of proposals (default: all candidates)")
     args = parser.parse_args()
+    if args.limit is not None and args.limit < 0:
+        parser.error("--limit must be non-negative")
 
     rows = []
     with args.candidates.open() as f:
         for line in f:
             if line.strip():
                 rows.append(json.loads(line))
-    if args.limit:
+    if args.limit is not None:
         rows = rows[: args.limit]
 
     out_rows = []
