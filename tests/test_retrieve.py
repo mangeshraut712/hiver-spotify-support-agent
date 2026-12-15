@@ -96,3 +96,15 @@ def test_retrieval_ties_keep_corpus_order_after_score_ranking():
     assert [row.pair_id for row in retriever.search("private playlist")] == ["first", "second", "lower"]
     assert [row.pair_id for row in retriever.search("private playlist", k=1)] == ["first"]
     assert [row.pair_id for row in retriever.search("private playlist", exclude_pair_ids=["first"])] == ["second", "lower"]
+def test_retriever_custom_save_creates_only_the_requested_tree(sample_pairs, tmp_path, monkeypatch):
+    from spotify_agent import paths
+
+    blocked = tmp_path / "read-only-root"
+    blocked.write_text("not a directory")
+    monkeypatch.setattr(paths, "RAW_DIR", blocked / "raw")
+    index = tmp_path / "export" / "index"
+
+    retriever = ReplyRetriever.build(sample_pairs, min_df=1)
+    assert retriever.save(index) == index
+    assert ReplyRetriever.load(index).search("songs buffering", k=1)[0].pair_id == "pair_playback"
+    assert blocked.read_text() == "not a directory"

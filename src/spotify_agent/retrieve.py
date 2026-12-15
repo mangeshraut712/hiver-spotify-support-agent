@@ -13,7 +13,7 @@ import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-from spotify_agent.paths import INDEX_DIR, PROCESSED_DIR, ensure_dirs
+from spotify_agent.paths import INDEX_DIR, PROCESSED_DIR
 
 
 @dataclass
@@ -84,7 +84,6 @@ class ReplyRetriever:
         Model files are JSON and CSV, not pickle, so loading an index cannot
         execute code from the index directory.
         """
-        ensure_dirs()
         directory = directory or INDEX_DIR
         directory.mkdir(parents=True, exist_ok=True)
         self.corpus.to_csv(directory / "corpus.csv", index=False)
