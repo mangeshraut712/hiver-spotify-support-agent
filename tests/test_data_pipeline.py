@@ -190,6 +190,20 @@ def test_sampling_is_seeded_and_ids_are_renumbered():
     assert len(data.build_spotify_pairs(twcs, max_pairs=50)) == 10
 
 
+def test_reply_times_parse_with_the_twcs_format_without_warnings():
+    import warnings
+
+    twcs = frame([
+        tweet("1", "u1", "True", "my playlist vanished today"),
+        tweet("2", "SpotifyCares", "False", "next day reply text", "Wed Nov 01 09:00:00 +0000 2017", "1"),
+        tweet("3", "SpotifyCares", "False", "same night reply text", "Tue Oct 31 23:59:00 +0000 2017", "1"),
+    ])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        pairs = data.build_spotify_pairs(twcs)
+    assert list(pairs["brand_tweet_id"]) == ["3"]
+
+
 # outputs
 
 

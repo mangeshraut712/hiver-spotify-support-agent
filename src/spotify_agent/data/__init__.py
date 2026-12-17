@@ -17,6 +17,7 @@ from spotify_agent.paths import PROCESSED_DIR, RAW_DIR, SAMPLE_DIR, ensure_dirs
 BRAND = "SpotifyCares"
 DEFAULT_SEED = 42
 DEFAULT_MAX_PAIRS = 10_000
+TWCS_TIME_FORMAT = "%a %b %d %H:%M:%S %z %Y"
 
 
 def find_twcs_csv(explicit: str | None = None) -> Path:
@@ -128,8 +129,10 @@ def build_spotify_pairs(
     )
 
     # Keep one brand reply per customer tweet (earliest reply if timestamps parse).
+    # TWCS timestamps look like "Tue Oct 31 22:10:47 +0000 2017". An explicit
+    # format avoids pandas' per-row dateutil fallback on the full dataset.
     pairs["brand_created_at_parsed"] = pd.to_datetime(
-        pairs["brand_created_at"], errors="coerce"
+        pairs["brand_created_at"], format=TWCS_TIME_FORMAT, errors="coerce", utc=True
     )
     pairs = pairs.sort_values(
         ["customer_tweet_id", "brand_created_at_parsed"], kind="mergesort"
