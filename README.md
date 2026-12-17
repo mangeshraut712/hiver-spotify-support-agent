@@ -1,6 +1,6 @@
-# SpotifyCares support agent
+# Support Studio · SpotifyCares Casebook
 
-[Open Support Studio](https://mangeshraut712.github.io/hiver-spotify-support-agent/)
+[Open the casebook](https://mangeshraut712.github.io/hiver-spotify-support-agent/)
 
 One incoming customer tweet in. Intent, a composed reply, an auto/escalate decision, a reason, confidence, and retrieval IDs out.
 
@@ -20,6 +20,10 @@ This is a **prototype support agent for SpotifyCares-style Twitter support**, no
 </p>
 
 Screenshots are from a real local run on 21 September 2026. Compose-mode used the bundled 40-pair sample index (no Kaggle download, no API key). Replay used checked-in predictions only. See [docs/screenshots/README.md](docs/screenshots/README.md).
+
+Compare a playback question with a billing dispute. The examples illustrate routing decisions. Evaluation labels are automated, so treat the scores as exploratory.
+
+[Intent definitions](src/spotify_agent/intents.py) · [Decision log](DECISION_LOG.md) · [Readiness notes](READINESS.md)
 
 ## What it is
 
