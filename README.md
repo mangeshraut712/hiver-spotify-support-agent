@@ -1,5 +1,7 @@
 # SpotifyCares support agent
 
+[Open Support Studio](https://mangeshraut712.github.io/hiver-spotify-support-agent/)
+
 One incoming customer tweet in. Intent, a composed reply, an auto/escalate decision, a reason, confidence, and retrieval IDs out.
 
 This is a **prototype support agent for SpotifyCares-style Twitter support**, not a live support product. Default replies are rule-based compose templates over TF-IDF neighbors. They are not LLM generations unless you opt in with a provider key.
