@@ -141,3 +141,5 @@ Complete 150–250 actual human labels under a written guideline; double-label 5
 - [Decision log](DECISION_LOG.md), [sampling provenance](eval/golden/SAMPLING.md), and [readiness status](READINESS.md).
 
 Corrected repository content supersedes earlier unsupported evidence claims; older notes are kept in `SUBMISSION.md` for history.
+
+[Repository guide](REPOSITORY_GUIDE.md) · [Contributing](CONTRIBUTING.md) · [Agent instructions](AGENTS.md)
