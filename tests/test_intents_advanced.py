@@ -120,3 +120,63 @@ def test_unrelated_status_questions_do_not_mask_an_access_problem():
         "How do I check if I'm signed out? The app keeps logging me out.",
     ):
         assert rule_based_intent(text) == ("login_access", True)
+
+
+def test_playback_symptoms_in_questions():
+    for text in (
+        "how do I fix songs not playing",
+        "where are my songs disappearing",
+        "how do I stop tracks skipping",
+        "my podcast keeps skipping",
+        "it keeps skipping ahead",
+        "tracks are randomly skipping",
+        "the episode keeps skipping ahead",
+        "how do I stop songs undownloading",
+    ):
+        assert rule_based_intent(text)[0] == "playback_bug", text
+
+
+def test_deliberate_skips_are_not_playback_failures():
+    for text in (
+        "keep track of skipped episodes",
+        "episodes I skipped",
+        "I keep skipping tracks",
+        "how do I skip tracks",
+    ):
+        assert rule_based_intent(text)[0] != "playback_bug", text
+
+
+def test_duo_account_keyword_matches_rule():
+    assert keyword_intent("duo account") == rule_based_intent("duo account")[0] == "family_duo_plan"
+
+
+def test_qualified_skipping_routes_to_playback_escalation():
+    for text in ("My playlist keeps skipping songs", "My podcast is constantly skipping ahead"):
+        assert rule_based_intent(text) == ("playback_bug", True), text
+    assert rule_based_intent("I am constantly skipping tracks")[0] != "playback_bug"
+
+
+def test_skipping_with_a_pronoun_or_bounded_subject_qualifier():
+    for text in (
+        "This keeps skipping",
+        "That keeps on skipping ahead",
+        "My podcast from last week keeps skipping",
+        "The tracks on my phone are randomly skipping",
+    ):
+        assert rule_based_intent(text) == ("playback_bug", True), text
+    for text in (
+        "I keep skipping tracks",
+        "The podcast from last week I keep skipping",
+        "The playlist on my phone. I keep skipping songs",
+        "This is me skipping tracks",
+    ):
+        assert rule_based_intent(text)[0] != "playback_bug", text
+
+
+def test_download_guidance_distinguishes_deliberate_skips_from_symptoms():
+    for text in (
+        "How can I download a playlist while skipping songs I dislike?",
+        "How do I use offline mode while skipping intros?",
+    ):
+        assert rule_based_intent(text) == ("feature_howto", False), text
+    assert rule_based_intent("How do I stop tracks skipping offline?")[0] == "playback_bug"

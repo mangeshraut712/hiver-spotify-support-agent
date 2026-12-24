@@ -45,6 +45,18 @@ class SetupEnvCLI(unittest.TestCase):
         self.assertNotIn("env ready", result.stdout)
         self.assertEqual(list(self.env_path.iterdir()), [])
 
+    def test_link_to_regular_file_is_rejected_without_changing_target(self):
+        target = self.project / "existing.env"
+        target.write_text("SAMPLE=existing\n", encoding="utf-8")
+        self.env_path.symlink_to(target)
+
+        result = self.run_setup()
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("env ready", result.stdout)
+        self.assertTrue(self.env_path.is_symlink())
+        self.assertEqual(target.read_text(encoding="utf-8"), "SAMPLE=existing\n")
+
     def test_broken_link_is_not_followed_or_replaced(self):
         missing_target = self.project / "unset.env"
         self.env_path.symlink_to(missing_target)
