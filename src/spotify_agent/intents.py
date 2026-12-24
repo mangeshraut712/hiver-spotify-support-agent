@@ -229,26 +229,37 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
         return "account_security", True
 
     # Playback before cancel (Portuguese cancelados ≠ unsubscribe).
-    if re.search(
-        r"won'?t play|not playing|does not want to play|crash|glitch|buffering|freezing|"
-        r"undownload|download(s|ed|ing)?|"
-        r"songs (delete|disappear|skip\b)|"
+    skipping_symptom = re.search(
         r"\b(?:playlists?|songs?|podcasts?|episodes?|tracks?|spotify|app|music|it) "
         # Keep qualifiers inside the noun phrase, away from a new sentence or speaker.
         r"(?:(?:(?:from|on|in|with) (?:(?!(?:i|we|you|they)\b)[\w-]{1,20} ){1,4})?"
         r"(?:keeps? (?:on )?|is |are ))?(?:(?:randomly|constantly|repeatedly) )?(?:skipping|skips)\b|"
-        r"(?:^|\b(?:this|that) )keeps (?:on )?skipping\b|app crashes|keeps (on )?glitch|music stop|"
-        r"offline|dispositivos|cancelados|baix|"
-        r"cuts? out|cutting out|no sound|audio is (completely )?silent|sound (drops?|cutting)|"
-        r"(draining|drain|eats?|eating) (my )?battery|overheating",
+        r"(?:^|\b(?:this|that) )keeps (?:on )?skipping\b",
         t,
+    )
+    if (
+        skipping_symptom
+        or re.search(
+            r"won'?t play|not playing|does not want to play|crash|glitch|buffering|freezing|"
+            r"undownload|download(s|ed|ing)?|"
+            r"songs (delete|disappear|skip\b)|"
+            r"app crashes|keeps (on )?glitch|music stop|"
+            r"offline|dispositivos|cancelados|baix|"
+            r"cuts? out|cutting out|no sound|audio is (completely )?silent|sound (drops?|cutting)|"
+            r"(draining|drain|eats?|eating) (my )?battery|overheating",
+            t,
+        )
     ) and re.search(
         r"download|play|crash|glitch|offline|buffer|skip|disappear|delet|clear|wipe|dispositivo|cancelad|cut|sound|silent|audio|battery|overheat",
         t,
     ):
-        if re.search(r"how (do|can|to)|where (do|can|is|are)", t) and not re.search(
-            r"won'?t|can'?t|cannot|crash|glitch|buffer|freezing|keep|still|gone|delet|fail|every|not playing|disappear|skipping|undownload",
-            t,
+        if (
+            not skipping_symptom
+            and re.search(r"how (do|can|to)|where (do|can|is|are)", t)
+            and not re.search(
+                r"won'?t|can'?t|cannot|crash|glitch|buffer|freezing|keep|still|gone|delet|fail|every|not playing|disappear|undownload",
+                t,
+            )
         ):
             return "feature_howto", False
         esc = True

@@ -171,3 +171,12 @@ def test_skipping_with_a_pronoun_or_bounded_subject_qualifier():
         "This is me skipping tracks",
     ):
         assert rule_based_intent(text)[0] != "playback_bug", text
+
+
+def test_download_guidance_distinguishes_deliberate_skips_from_symptoms():
+    for text in (
+        "How can I download a playlist while skipping songs I dislike?",
+        "How do I use offline mode while skipping intros?",
+    ):
+        assert rule_based_intent(text) == ("feature_howto", False), text
+    assert rule_based_intent("How do I stop tracks skipping offline?")[0] == "playback_bug"
