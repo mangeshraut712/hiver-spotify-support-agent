@@ -154,3 +154,20 @@ def test_qualified_skipping_routes_to_playback_escalation():
     for text in ("My playlist keeps skipping songs", "My podcast is constantly skipping ahead"):
         assert rule_based_intent(text) == ("playback_bug", True), text
     assert rule_based_intent("I am constantly skipping tracks")[0] != "playback_bug"
+
+
+def test_skipping_with_a_pronoun_or_bounded_subject_qualifier():
+    for text in (
+        "This keeps skipping",
+        "That keeps on skipping ahead",
+        "My podcast from last week keeps skipping",
+        "The tracks on my phone are randomly skipping",
+    ):
+        assert rule_based_intent(text) == ("playback_bug", True), text
+    for text in (
+        "I keep skipping tracks",
+        "The podcast from last week I keep skipping",
+        "The playlist on my phone. I keep skipping songs",
+        "This is me skipping tracks",
+    ):
+        assert rule_based_intent(text)[0] != "playback_bug", text

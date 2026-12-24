@@ -234,8 +234,10 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
         r"undownload|download(s|ed|ing)?|"
         r"songs (delete|disappear|skip\b)|"
         r"\b(?:playlists?|songs?|podcasts?|episodes?|tracks?|spotify|app|music|it) "
-        r"(?:keeps? (?:on )?|is |are )?(?:(?:randomly|constantly|repeatedly) )?(?:skipping|skips)\b|"
-        r"^keeps (?:on )?skipping\b|app crashes|keeps (on )?glitch|music stop|"
+        # Keep qualifiers inside the noun phrase, away from a new sentence or speaker.
+        r"(?:(?:(?:from|on|in|with) (?:(?!(?:i|we|you|they)\b)[\w-]{1,20} ){1,4})?"
+        r"(?:keeps? (?:on )?|is |are ))?(?:(?:randomly|constantly|repeatedly) )?(?:skipping|skips)\b|"
+        r"(?:^|\b(?:this|that) )keeps (?:on )?skipping\b|app crashes|keeps (on )?glitch|music stop|"
         r"offline|dispositivos|cancelados|baix|"
         r"cuts? out|cutting out|no sound|audio is (completely )?silent|sound (drops?|cutting)|"
         r"(draining|drain|eats?|eating) (my )?battery|overheating",
