@@ -85,6 +85,7 @@ INTENT_KEYWORDS: dict[str, list[str]] = {
     "family_duo_plan": [
         "family",
         "duo plan",
+        "duo account",
         "premium duo",
         "spotify duo",
         "household",
@@ -231,17 +232,20 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
     if re.search(
         r"won'?t play|not playing|does not want to play|crash|glitch|buffering|freezing|"
         r"undownload|download(s|ed|ing)?|"
-        r"songs (delete|disappear|skip)|keeps? (on )?skipp|skipping ahead|(podcast|episode|track)s? .{0,40}\bskipp|app crashes|keeps (on )?glitch|music stop|"
+        r"songs (delete|disappear|skip\b)|"
+        r"\b(?:songs?|podcasts?|episodes?|tracks?|spotify|app|music|it) "
+        r"(?:keeps? (?:on )?|is |are )?(?:randomly )?(?:skipping|skips)\b|"
+        r"^keeps (?:on )?skipping\b|app crashes|keeps (on )?glitch|music stop|"
         r"offline|dispositivos|cancelados|baix|"
         r"cuts? out|cutting out|no sound|audio is (completely )?silent|sound (drops?|cutting)|"
         r"(draining|drain|eats?|eating) (my )?battery|overheating",
         t,
     ) and re.search(
-        r"download|play|crash|glitch|offline|buffer|skip|delet|clear|wipe|dispositivo|cancelad|cut|sound|silent|audio|battery|overheat",
+        r"download|play|crash|glitch|offline|buffer|skip|disappear|delet|clear|wipe|dispositivo|cancelad|cut|sound|silent|audio|battery|overheat",
         t,
     ):
         if re.search(r"how (do|can|to)|where (do|can|is|are)", t) and not re.search(
-            r"won'?t|can'?t|cannot|crash|glitch|buffer|freezing|keep|still|gone|delet|fail|every",
+            r"won'?t|can'?t|cannot|crash|glitch|buffer|freezing|keep|still|gone|delet|fail|every|not playing|disappear|skipping|undownload",
             t,
         ):
             return "feature_howto", False

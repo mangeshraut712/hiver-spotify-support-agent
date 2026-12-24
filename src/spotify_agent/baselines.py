@@ -22,7 +22,6 @@ class TrivialBaseline:
         customer_text: str,
         exclude_pair_ids: Sequence[str] | None = None,
     ) -> AgentOutput:
-        customer_text = "" if customer_text is None else customer_text
         _ = customer_text, exclude_pair_ids
         return AgentOutput(
             intent="other",
