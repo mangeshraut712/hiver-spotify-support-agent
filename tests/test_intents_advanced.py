@@ -148,3 +148,9 @@ def test_deliberate_skips_are_not_playback_failures():
 
 def test_duo_account_keyword_matches_rule():
     assert keyword_intent("duo account") == rule_based_intent("duo account")[0] == "family_duo_plan"
+
+
+def test_qualified_skipping_routes_to_playback_escalation():
+    for text in ("My playlist keeps skipping songs", "My podcast is constantly skipping ahead"):
+        assert rule_based_intent(text) == ("playback_bug", True), text
+    assert rule_based_intent("I am constantly skipping tracks")[0] != "playback_bug"
