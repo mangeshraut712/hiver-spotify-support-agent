@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from spotify_agent.safety import redact_secrets
+from spotify_agent.safety import redact_secrets, sanitize_model_reply
 
 
 def test_redact_secrets_covers_slack_stripe_and_github_tokens() -> None:
@@ -72,4 +72,67 @@ def test_redact_secrets_non_string_types() -> None:
     """Non-string inputs like integers or booleans are safely stringified."""
     assert redact_secrets(42) == "42"
     assert redact_secrets(True) == "True"
+
+
+def test_redact_secrets_basic_auth() -> None:
+    """Verify HTTP Basic credentials are scrubbed the same way as Bearer tokens."""
+    text = "Authorization: Basic dXNlcjpwYXNzd29yZA=="
+    redacted = redact_secrets(text)
+    assert "dXNlcjpwYXNzd29yZA==" not in redacted
+    assert redacted == "Authorization: [REDACTED]"
+
+
+def test_redact_secrets_password_assignments() -> None:
+    """Verify password/passwd assignments, including quoted, spaced, and escaped values."""
+    samples = (
+        "password=hunter2secret",
+        'password="hunter2secret"',
+        "password='hunter2secret'",
+        "password = hunter2secret",
+        'password = "hunter2 secret"',
+        "passwd: hunter2secret",
+        "password: hunter2secret",
+        r'password=\"hunter2secret\"',
+        '"password": "hunter2secret"',
+        r'{"password\":\"hunter2secret\"}',
+        "DB_PASSWORD=hunter2secret",
+        "user_passwd=hunter2secret",
+    )
+    for raw in samples:
+        redacted = redact_secrets(raw)
+        assert "hunter2secret" not in redacted, raw
+        assert "hunter2 secret" not in redacted, raw
+        assert "[REDACTED]" in redacted, raw
+
+    escaped_value = 'password="hun\\"ter2secret"'
+    redacted_escaped = redact_secrets(escaped_value)
+    assert "ter2secret" not in redacted_escaped
+    assert "[REDACTED]" in redacted_escaped
+
+
+def test_redact_secrets_url_credentials() -> None:
+    """Verify URL userinfo passwords are scrubbed, including empty usernames."""
+    samples = {
+        "https://user:hunter2@example.com/x": "hunter2",
+        "redis://:secretpw@cache:6379": "secretpw",
+        "postgres://admin:p%40ss@db.internal:5432/app": "p%40ss",
+        "https://user:p@ss@example.com/x": "p@ss",
+    }
+    for raw, secret in samples.items():
+        redacted = redact_secrets(raw)
+        assert secret not in redacted, raw
+        assert "[REDACTED]" in redacted, raw
+
+
+def test_redact_secrets_nearby_unchanged_cases() -> None:
+    """Bearer redaction stays stable, and ordinary password prose is left alone."""
+    assert redact_secrets("Authorization: Bearer abcdefgh12345") == "Authorization: [REDACTED]"
+    assert redact_secrets("reset your password here") == "reset your password here"
+    assert redact_secrets("https://example.com/x") == "https://example.com/x"
+    assert redact_secrets("user@example.com") == "user@example.com"
+    assert redact_secrets("basic troubleshooting") == "basic troubleshooting"
+    assert redact_secrets("Try basic settings first.") == "Try basic settings first."
+    assert sanitize_model_reply("Try basic troubleshooting steps first.") == (
+        "Try basic troubleshooting steps first."
+    )
 
