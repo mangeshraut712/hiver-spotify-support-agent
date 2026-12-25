@@ -44,7 +44,6 @@ _CREDENTIAL_TEXT = re.compile(
     r"(?i)(?:"
     r"sk-[A-Za-z0-9_\-]{8,}"
     r"|Bearer\s+[A-Za-z0-9._\-]{8,}"
-    r"|Basic\s+[A-Za-z0-9+/=_\-]{8,}"
     r"|OPENAI_API_KEY\s*=\s*\S+"
     r"|whsec_[A-Za-z0-9+/=]{16,}"
     r"|rk_(?:live|test)_[A-Za-z0-9]{16,}"
@@ -57,10 +56,22 @@ _CREDENTIAL_TEXT = re.compile(
     r"|https://hooks\.slack\.com/services/[A-Za-z0-9/_-]+"
     r"|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"
     r"|\bAIza[0-9A-Za-z\-_]{32,40}\b"
-    r"|\b(?:password|passwd)\s*[\"']?\s*[:=]\s*"
-    r"(?:\\?[\"'](?:\\.|[^\\])*?\\?[\"']|[^\s,;]+)"
-    r"|(?<=://)[^\s/@]*:[^\s/@]+@"
+    r"|(?<![A-Za-z0-9])(?:password|passwd)\\?[\"']?\s*[:=]\s*"
+    r"(?:"
+    r"\"(?:\\.|[^\"\\])*\""
+    r"|'(?:\\.|[^'\\])*'"
+    r"|\\\"(?:\\.|[^\"\\])*\\\""
+    r"|\\'(?:\\.|[^'\\])*\\'"
+    r"|[^\s,;]+"
     r")"
+    r"|(?<=://)[^\s/]*:[^\s/]*@"
+    r")"
+)
+
+# Require an Authorization header so ordinary phrases such as "basic settings"
+# are not treated as HTTP Basic credentials.
+_BASIC_AUTH = re.compile(
+    r"(?i)((?:Proxy-)?Authorization\s*:\s*)Basic\s+[A-Za-z0-9+/=_\-]{8,}"
 )
 
 
@@ -80,6 +91,7 @@ def redact_secrets(text: str) -> str:
     if not isinstance(text, str):
         return "" if text is None else str(text)
     redacted = _CREDENTIAL_TEXT.sub("[REDACTED]", text)
+    redacted = _BASIC_AUTH.sub(r"\1[REDACTED]", redacted)
     key = os.getenv("OPENAI_API_KEY")
     if key and len(key) >= 8 and key in redacted:
         redacted = redacted.replace(key, "[REDACTED]")
@@ -89,7 +101,7 @@ def redact_secrets(text: str) -> str:
 def asks_for_secret(text: str) -> bool:
     """True when a reply asks the customer to reveal credentials or card data."""
     text = "" if text is None else str(text)
-    if _CREDENTIAL_TEXT.search(text):
+    if _CREDENTIAL_TEXT.search(text) or _BASIC_AUTH.search(text):
         return True
     if _SAFE_PASSWORD_ADVICE.fullmatch(text.strip()):
         return False
