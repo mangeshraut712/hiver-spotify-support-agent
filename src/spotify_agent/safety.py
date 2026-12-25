@@ -44,6 +44,7 @@ _CREDENTIAL_TEXT = re.compile(
     r"(?i)(?:"
     r"sk-[A-Za-z0-9_\-]{8,}"
     r"|Bearer\s+[A-Za-z0-9._\-]{8,}"
+    r"|Basic\s+[A-Za-z0-9+/=_\-]{8,}"
     r"|OPENAI_API_KEY\s*=\s*\S+"
     r"|whsec_[A-Za-z0-9+/=]{16,}"
     r"|rk_(?:live|test)_[A-Za-z0-9]{16,}"
@@ -56,6 +57,9 @@ _CREDENTIAL_TEXT = re.compile(
     r"|https://hooks\.slack\.com/services/[A-Za-z0-9/_-]+"
     r"|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"
     r"|\bAIza[0-9A-Za-z\-_]{32,40}\b"
+    r"|\b(?:password|passwd)\s*[\"']?\s*[:=]\s*"
+    r"(?:\\?[\"'](?:\\.|[^\\])*?\\?[\"']|[^\s,;]+)"
+    r"|(?<=://)[^\s/@]*:[^\s/@]+@"
     r")"
 )
 
@@ -72,7 +76,7 @@ def fence_untrusted(label: str, text: Any, *, limit: int = 6000) -> str:
 
 
 def redact_secrets(text: str) -> str:
-    """Remove API keys and bearer tokens from text that may be logged or raised."""
+    """Remove API keys, auth headers, and credential assignments from loggable text."""
     if not isinstance(text, str):
         return "" if text is None else str(text)
     redacted = _CREDENTIAL_TEXT.sub("[REDACTED]", text)
