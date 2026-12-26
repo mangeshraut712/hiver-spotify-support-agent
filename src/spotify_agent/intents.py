@@ -252,6 +252,7 @@ _REFUND_EVENT = re.compile(
     rf"{_MISSING_RECEIPT} (?:it|(?:my|the) {_REFUND_SUBJECT}))|"
     rf"(?P<incident>{_REPEATED_CHARGE}|{_FAILED_PAYMENT})|"
     rf"(?P<refund>{_REFUND_SUBJECT})|"
+    r"(?P<item>(?:for|on) (?:(?:my|the|an|a) )?(?:order(?: delivery)?|delivery|package|parcel|shipment))|"
     r"(?P<other>package|parcel|shipment|delivery|(?:my|the|an) order|"
     r"card (?:was |has been )?(?:shipped|mailed|sent|dispatched))"
     r")\b"
@@ -279,6 +280,11 @@ def _billing_outcome_predates_incident(
         start = 0
         active = index == 0
         for event in _REFUND_EVENT.finditer(clause):
+            if event["item"]:
+                # "for my order today" dates the charge, but a later
+                # "it was missing" refers to the order, not the refund.
+                refers_to_refund = False
+                continue
             if event["other"]:
                 refers_to_refund = False
             elif event["refund"] or "refund" in event[0]:

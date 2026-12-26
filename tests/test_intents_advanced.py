@@ -738,3 +738,18 @@ def test_report_dates_survive_context_and_unrelated_pronouns():
         "Thanks, my payment failed and I checked yesterday's invoice, today after work my payment failed. It went through yesterday.",
     ):
         assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_order_qualifier_keeps_the_billing_date_but_not_a_separate_delivery_date():
+    for incident, outcome in (
+        ("I was charged twice", "I got my refund"),
+        ("my payment failed", "It went through"),
+    ):
+        for item in ("for my order", "on the order", "for delivery", "for my parcel", "for my order delivery"):
+            report = f"Thanks, {incident} {item}"
+            assert rule_based_intent(f"{report} today. {outcome} yesterday.") == ("billing_charge", True)
+            assert rule_based_intent(f"{report} today. {outcome} today.") == ("other", False)
+            separate = f"{report} last week, but my package shipped today. {outcome} yesterday."
+            assert rule_based_intent(separate) == ("other", False)
+    text = "Thanks, I was charged twice for my order yesterday. It was missing today. My refund arrived yesterday."
+    assert rule_based_intent(text) == ("other", False)
