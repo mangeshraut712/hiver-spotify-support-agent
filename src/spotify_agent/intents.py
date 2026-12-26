@@ -197,9 +197,8 @@ def _billing_time_before(first: str, second: str) -> bool:
     }
 
 
-def _billing_outcome_predates_incident(text: str, time_label: str, outcome: str) -> bool:
+def _outcome_predates_clause(text: str, time_label: str, outcome: str) -> bool:
     """Compare linked incidents, using the billing period only if no event date is given."""
-    text = re.sub(rf"[ap]\.m\.(?=\s+{time_label}\b)", " ", text)
     # Keep "yesterday, and again today" together, but stop at "I checked today".
     linked = rf"\s*(?:(?:and|but)\s+)?(?:(?:again|only)\s+)?{time_label}\b"
     clause = re.split(rf"[.!?;]|,(?!{linked})", text, maxsplit=1)[0]
@@ -221,6 +220,33 @@ def _billing_outcome_predates_incident(text: str, time_label: str, outcome: str)
         else:
             events.append(date[0])
     return any(_billing_time_before(outcome, when) for when in events or periods)
+
+
+def _billing_outcome_predates_incident(
+    text: str, time_label: str, outcome: str, *, refund: bool = False
+) -> bool:
+    """Compare the receipt with the original report and subsequent missing reports."""
+    text = re.sub(rf"[ap]\.m\.(?=\s+{time_label}\b)", " ", text)
+    if not refund:
+        return _outcome_predates_clause(text, time_label, outcome)
+    # Only the first clause continues the initial refund question. A new
+    # observation ("and I checked my bank today") does not date the refund.
+    clauses = re.split(
+        r"[.!?;]|\b(?:and|but)\s+(?=i\b|my\b|it\b)|"
+        r"\b(?:after|when|while)\s+(?=i\b|checking\b|calling\b)|"
+        r"\b(?:and |but )?(?=i (?:checked|called|looked)\b)",
+        text,
+    )
+    missing = re.compile(
+        r"\b(?:(?:my refund|the refund|it) (?:is|was) (?:still )?missing|"
+        r"(?:my refund|the refund|it) (?:has not|hasn't|had not|hadn't|never) arrived|"
+        r"i (?:have not|haven't|had not|hadn't|never) received (?:it|my refund|the refund))\b"
+    )
+    return any(
+        _outcome_predates_clause(clause, time_label, outcome)
+        for index, clause in enumerate(clauses)
+        if index == 0 or missing.search(clause)
+    )
 
 
 def rule_based_intent(text: str) -> tuple[str, bool]:
@@ -297,13 +323,17 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     # A pronoun might refer to a different item, so keep it adjacent.
                     arrived = r" (?:has )?(?:now |just )?arrived"
                     ending = r"(?: now)?" + qualifier + closing
-                    match = re.search(boundary + "my refund" + arrived + ending, message)
+                    received = (
+                        r"i(?: have|'ve)? (?:just |now |finally )?"
+                        r"(?:got|gotten|received) (?:my|the|a) refund"
+                    )
+                    match = re.search(boundary + rf"(?:my refund{arrived}|{received})" + ending, message)
                     if not match:
                         receipt = rf"(?:i (?:just )?(?:got|received) it|(?:it|my refund){arrived})" + ending
                         prefix = re.match(rf"(?:\s+(?:yet|{time_label}))?[.,!?;:]*\s*(?:but |and )?", message)
                         match = re.compile(receipt).match(message, prefix.end())
                 if match and match["when"] and _billing_outcome_predates_incident(
-                    message[:match.start()], time_label, match["when"]
+                    message[:match.start()], time_label, match["when"], refund=bool(incident["refund_status"])
                 ):
                     return None
                 return match
@@ -318,7 +348,9 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     prior_tail = t[previous.end():end]
                     if closing_outcome(previous, prior_tail):
                         break
-                    if _billing_outcome_predates_incident(prior_tail, time_label, resolved["when"]):
+                    if _billing_outcome_predates_incident(
+                        prior_tail, time_label, resolved["when"], refund=bool(previous["refund_status"])
+                    ):
                         return "billing_charge", True
                     if not previous["refund_status"]:
                         break

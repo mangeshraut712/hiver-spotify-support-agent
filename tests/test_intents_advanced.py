@@ -547,3 +547,38 @@ def test_refund_question_keeps_the_date_of_the_unresolved_charge():
         "Thanks, where is my refund? It arrived today and my payment went through.",
     ):
         assert rule_based_intent(text) == ("other", False), text
+
+
+def test_explicit_receipt_with_auxiliary_or_adverb():
+    for receipt in (
+        "I just received my refund.", "I've now received the refund.",
+        "I have finally got my refund.", "I’ve just gotten my refund.",
+    ):
+        text = f"Thanks, where is my refund? I checked my bank. {receipt}"
+        assert rule_based_intent(text) == ("other", False), text
+    for receipt in ("I have not received my refund.", "I just received my refund?"):
+        text = f"Thanks, where is my refund? {receipt}"
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_explicit_receipt_cannot_predate_a_later_missing_refund():
+    for status in (
+        "My refund was missing today.", "It hadn't arrived today.",
+        "Today my refund was missing.", "I hadn't received it this morning.",
+    ):
+        text = f"Thanks, where is my refund? {status} My refund arrived yesterday."
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_refund_dates_distinguish_bank_checks_from_missing_reports():
+    assert rule_based_intent(
+        "Thanks, I never got my refund at 9 a.m. today. My refund arrived yesterday."
+    ) == ("billing_charge", True)
+    assert rule_based_intent(
+        "Thanks, I didn't get my refund last week after checking with the bank today. My refund arrived yesterday."
+    ) == ("other", False)
+    for context in ("I checked my bank today", "I called the bank today", "I looked again this morning"):
+        text = f"Thanks, I never got my refund last week and {context}. My refund arrived yesterday."
+        assert rule_based_intent(text) == ("other", False), text
+        text = f"Thanks, I never got my refund today and {context}. My refund arrived yesterday."
+        assert rule_based_intent(text) == ("billing_charge", True), text
