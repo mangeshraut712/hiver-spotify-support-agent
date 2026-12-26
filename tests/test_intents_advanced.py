@@ -460,3 +460,18 @@ def test_check_and_notice_dates_do_not_redate_a_resolved_incident():
 
     text = "Thanks, my payment failed again today and I checked today. It went through yesterday."
     assert rule_based_intent(text) == ("billing_charge", True)
+
+
+def test_observation_can_refer_to_a_newer_billing_period():
+    for text in (
+        "Thanks, my payment failed according to today's invoice. It succeeded yesterday.",
+        "Thanks, I was charged twice and checked today’s renewal. I got my refund yesterday.",
+        "Thanks, I was charged twice and saw this morning's charge. I got a refund last week.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+    for text in (
+        "Thanks, my payment failed according to today's notice. It succeeded yesterday.",
+        "Thanks, my payment failed according to yesterday's invoice. It succeeded today.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text

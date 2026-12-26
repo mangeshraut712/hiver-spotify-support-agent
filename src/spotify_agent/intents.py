@@ -203,15 +203,20 @@ def _billing_outcome_predates_incident(text: str, time_label: str, outcome: str)
     # Keep "yesterday, and again today" together, but stop at "I checked today".
     linked = rf"\s*(?:(?:and|but)\s+)?(?:(?:again|only)\s+)?{time_label}\b"
     clause = re.split(rf"[.!?;]|,(?!{linked})", text, maxsplit=1)[0]
-    # A later observation can describe an older event. Remove just its date
-    # so another linked failure can still be compared with the outcome.
-    clause = re.sub(
-        rf"\b(?:checked|noticed|saw|found out|got a notice|received a notice|according to)\s+"
-        rf"(?:it\s+|this\s+|that\s+)?{time_label}\b", " ", clause
+    observation = re.compile(
+        r"\b(?:checked|noticed|saw|found out|got a notice|received a notice|according to)\s+"
+        r"(?:(?:it|this|that)\s+)?$"
     )
     events, periods = [], []
     for date in re.finditer(rf"\b{time_label}\b", clause):
-        if clause[date.end():].startswith("'s") or re.search(r"\bfor\s+(?:the\s+)?$", clause[:date.start()]):
+        before, after = clause[:date.start()], clause[date.end():]
+        # In "checked today's invoice" the date describes the bill. In
+        # "checked today" or "today's notice" it only dates the observation.
+        if observation.search(before) and not re.match(
+            r"'s\s+(?:invoice|renewal|charge|bill|payment|transaction)s?\b", after
+        ):
+            continue
+        if after.startswith("'s") or re.search(r"\bfor\s+(?:the\s+)?$", before):
             periods.append(date[0])
         else:
             events.append(date[0])
