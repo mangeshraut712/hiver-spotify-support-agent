@@ -284,10 +284,14 @@ def _billing_outcome_predates_incident(
         refund_report = active and refund
         for event in _REFUND_EVENT.finditer(clause):
             if event["item"] and (active or refund_report):
-                # A direct qualifier dates the report. In "waited for my
-                # order today" the date belongs to the wait instead.
+                # Billing details can precede "for my order today". Only
+                # detach the date if a separate action governs the order.
                 prefix = clause[qualifier_start:event.start()].strip()
-                if not prefix or re.fullmatch(time_label, prefix):
+                if not re.search(
+                    r"\b(?:(?:wait|check|look|call|ask|follow|search)(?:ed|ing)?|[ie]nquir(?:e|ed|ing))"
+                    r"(?: up)?(?: again)?$",
+                    prefix,
+                ):
                     if not refund_report:
                         refers_to_refund = False
                     continue

@@ -788,3 +788,17 @@ def test_separate_renewals_and_independent_closers_do_not_reopen_charges():
         assert rule_based_intent(text) == ("other", False), text
     text = "Thanks, where is my refund? I checked on my refund for order 123. It was missing today. My refund arrived yesterday."
     assert rule_based_intent(text) == ("billing_charge", True)
+
+
+def test_order_qualifiers_keep_dates_across_billing_details():
+    for report, outcome in (("I was charged twice", "I got my refund"), ("my payment failed", "It went through")):
+        for details in (
+            "on my card for my order", "by mistake for the order", "for shipping on my order",
+            "last week and again for delivery", "on my replacement card for order 123",
+        ):
+            text = f"Thanks, {report} {details} today. {outcome} yesterday."
+            assert rule_based_intent(text) == ("billing_charge", True), text
+            assert rule_based_intent(text.replace("today", "yesterday")) == ("other", False), text
+        for observation in ("checking on my order", "then checked on my order", "while waiting for delivery"):
+            text = f"Thanks, {report} last week {observation} today. {outcome} yesterday."
+            assert rule_based_intent(text) == ("other", False), text
