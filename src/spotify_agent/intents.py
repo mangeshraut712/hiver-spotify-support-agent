@@ -260,35 +260,44 @@ _REFUND_EVENT = re.compile(
 
 
 def _billing_outcome_predates_incident(
-    text: str, time_label: str, outcome: str, *, refund: bool = False
+    text: str, time_label: str, outcome: str, *, refund: bool = False, receipt: bool = False
 ) -> bool:
     """Compare the receipt with the original report and subsequent missing reports."""
     text = re.sub(rf"[ap]\.m\.(?=\s+{time_label}\b)", " ", text)
     # Keep "I checked today's invoice" attached to the incident so the
     # invoice can supply a missing date. A plain bank check stands alone.
     period_check = rf"i (?:checked|noticed|saw|reviewed)\s+{time_label}{_BILLING_PERIOD_SUFFIX}"
+    renewal = r"(?:i (?:renewed|tried to renew)|my (?:plan|subscription|membership) renewed)\b"
     clauses = re.split(
-        r"[.!?;]|\b(?:and|but|after|before|when|while|then)\s+"
+        rf"[.!?;]|\b(?!when\s+{renewal})(?:and|but|after|before|when|while|then)\s+"
         rf"(?!{period_check})(?=(?:{time_label}\s+)?(?:i|my|the|it|you|checking|calling)\b)|"
         rf"\b(?!{period_check})(?=i (?:checked|called|looked)\b)",
         text,
     )
-    refers_to_refund = refund
+    refers_to_refund = refund or receipt
     for index, clause in enumerate(clauses):
         # Keep dates with the event they qualify. A date after a charge
         # remains its date unless punctuation introduces a new report.
         start = 0
         active = index == 0
+        qualifier_start = 0
+        refund_report = active and refund
         for event in _REFUND_EVENT.finditer(clause):
-            if event["item"]:
-                # "for my order today" dates the charge, but a later
-                # "it was missing" refers to the order, not the refund.
+            if event["item"] and (active or refund_report):
+                # A direct qualifier dates the report. In "waited for my
+                # order today" the date belongs to the wait instead.
+                prefix = clause[qualifier_start:event.start()].strip()
+                if not prefix or re.fullmatch(time_label, prefix):
+                    if not refund_report:
+                        refers_to_refund = False
+                    continue
+            if event["other"] or event["item"]:
                 refers_to_refund = False
-                continue
-            if event["other"]:
-                refers_to_refund = False
+                refund_report = False
             elif event["refund"] or "refund" in event[0]:
                 refers_to_refund = True
+                refund_report = True
+                qualifier_start = event.end()
             if event["missing"] or event["incident"]:
                 linked = bool(event["incident"] or refers_to_refund)
                 prefix = clause[start:event.start()]
@@ -303,6 +312,8 @@ def _billing_outcome_predates_incident(
                 elif active:
                     start = event.start()
                 active = linked
+                qualifier_start = event.end()
+                refund_report = bool(event["missing"] and linked)
             else:
                 if active and _outcome_predates_clause(clause[start:event.start()], time_label, outcome):
                     return True
@@ -404,19 +415,19 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                         return None
                 if match and match["when"] and _billing_outcome_predates_incident(
                     message[:match.start()], time_label, match["when"],
-                    refund=bool(incident["refund_status"] or match.groupdict().get("receipt")),
+                    refund=bool(incident["refund_status"]), receipt=bool(match.groupdict().get("receipt")),
                 ):
                     return None
                 return match
 
             tail = t[last.end():]
             resolved = closing_outcome(last, tail)
-            if resolved and resolved["when"] and last["refund_status"]:
-                # A chain of refund questions does not reset the date of the
+            if resolved and resolved["when"]:
+                # A later report does not reset the date of the
                 # underlying charge. Stop at an independently resolved issue.
                 end = last.start()
                 for previous in reversed(followups[:-1]):
-                    prior_tail = t[previous.end():end]
+                    prior_tail = t[previous.end():end].rstrip()
                     if closing_outcome(previous, prior_tail):
                         break
                     if previous["reported"] and _billing_time_before(resolved["when"], previous["reported"]):
@@ -425,8 +436,6 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                         prior_tail, time_label, resolved["when"], refund=bool(previous["refund_status"])
                     ):
                         return "billing_charge", True
-                    if not previous["refund_status"]:
-                        break
                     end = previous.start()
             if not resolved and last.group("incident"):
                 description = f" {last['reported']}{tail}" if last["reported"] else tail

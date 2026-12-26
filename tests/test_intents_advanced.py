@@ -753,3 +753,38 @@ def test_order_qualifier_keeps_the_billing_date_but_not_a_separate_delivery_date
             assert rule_based_intent(separate) == ("other", False)
     text = "Thanks, I was charged twice for my order yesterday. It was missing today. My refund arrived yesterday."
     assert rule_based_intent(text) == ("other", False)
+
+
+def test_a_historical_payment_retry_does_not_clear_a_newer_charge():
+    for link in ("and", "but", "then"):
+        text = f"Thanks, I was charged twice today {link} yesterday my payment failed. It went through yesterday."
+        assert rule_based_intent(text) == ("billing_charge", True), text
+    text = "Thanks, I was charged twice today. I got my refund today. Yesterday my payment failed. It went through yesterday."
+    assert rule_based_intent(text) == ("other", False)
+
+
+def test_renewal_times_date_the_transaction():
+    for report, result in (("I was charged twice", "I got my refund"), ("my payment failed", "It went through")):
+        for timing in ("when I renewed", "when my subscription renewed", "when I renewed my plan"):
+            text = f"Thanks, {report} {timing} today. {result} yesterday."
+            assert rule_based_intent(text) == ("billing_charge", True), text
+            assert rule_based_intent(text.replace("today", "last week")) == ("other", False), text
+
+
+def test_order_context_distinguishes_observations_from_the_refund_subject():
+    for context in ("and waited for my order", "while waiting for delivery", "and checked on my order"):
+        text = f"Thanks, I was charged twice last week {context} today. My refund arrived yesterday."
+        assert rule_based_intent(text) == ("other", False), text
+    for order in ("order 123", "my order", "the order"):
+        text = f"Thanks, where is my refund for {order}? It was missing today. My refund arrived yesterday."
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_separate_renewals_and_independent_closers_do_not_reopen_charges():
+    for text in (
+        "Thanks, I was charged twice last week and I renewed today. My refund arrived yesterday.",
+        "Thanks, I was charged twice today. I got my refund today and yesterday my payment failed. It went through yesterday.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+    text = "Thanks, where is my refund? I checked on my refund for order 123. It was missing today. My refund arrived yesterday."
+    assert rule_based_intent(text) == ("billing_charge", True)
