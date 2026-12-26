@@ -292,16 +292,23 @@ def _billing_outcome_predates_incident(
     # invoice can supply a missing date. A plain bank check stands alone.
     period_check = rf"i (?:checked|noticed|saw|reviewed)\s+{time_label}{_BILLING_PERIOD_SUFFIX}"
     # "When I paid" dates the charge. "Before I paid" describes a later action.
-    # Only link a subscription action to its own date. "I upgraded my
-    # phone today" and "I subscribed to a newsletter today" are unrelated.
-    subscription = (
-        r"i (?:subscribed|upgraded|signed up|started (?:my |a )?subscription|"
+    # A plan name or payment details may separate the action from its date.
+    # Avoid treating an app or phone upgrade as a subscription change.
+    plan = (
+        r"(?:(?:my|the|a|an) )?(?:(?:monthly|annual|yearly|paid) )?"
+        rf"(?:(?:spotify )?(?:{_PLAN_NAME} )?(?:plan|membership|subscription|account|package)|"
+        rf"(?:spotify|(?:spotify )?{_PLAN_NAME})(?= (?:{time_label}|again|online|with|using|on|to|via)\b))"
+    )
+    subscription_action = (
+        r"(?:subscribed|upgraded|signed up|"
         r"(?:tried to|was trying to|attempted to) (?:subscribe|upgrade|sign up)|"
         r"was (?:subscribing|upgrading|signing up))"
-        r"(?: (?:my |the )?(?:plan|membership|subscription|account))?"
-        rf"(?: (?:to|for) (?:a |the |my )?(?:spotify )?{_PLAN_NAME}(?: plan| subscription| package)?)?"
-        rf"(?= {time_label}\b)"
     )
+    subscription_detail = (
+        rf"(?:(?:to|for|from) )?{plan}|{time_label}|again|"
+        r"(?:with|using) (?:paypal|(?:my |a )?(?:credit |debit )?card)"
+    )
+    subscription = rf"i (?:started {plan}|{subscription_action} (?:{subscription_detail}))"
     transaction = (
         r"(?:i (?:renewed|paid|made (?:a|the|my) payment|"
         r"(?:tried to|was trying to|attempted to) (?:renew|pay)|was (?:paying|renewing))|"
