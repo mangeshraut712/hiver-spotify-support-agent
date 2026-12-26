@@ -31,6 +31,7 @@ def test_blank_text_returns_usage_error_before_system_setup(system, blank):
 def test_argument_handling_without_site_packages(args, code):
     result = subprocess.run(
         [sys.executable, "-I", "-S", str(ROOT / "scripts/03_run_agent.py"), *args],
+        env={},
         capture_output=True,
         text=True,
         timeout=15,
