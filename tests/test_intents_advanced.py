@@ -994,6 +994,8 @@ def test_payment_actions_and_subscription_packages_date_the_incident():
         for detail in (
             "when my payment went through", "after the payment succeeded", "when my payment was processed",
             "when I paid", "when I tried to pay", "while I was trying to pay",
+            "when I started a Family plan in London", "when I upgraded my plan in settings",
+            "when I upgraded to Family through the app", "when I upgraded my plan from account settings",
             "when I upgraded my plan through the website", "when I started my subscription for the first time",
             "when I upgraded my Premium package in the app", "when I signed up for Spotify via a partner",
             "after I subscribed to the Family plan from my phone", "when I upgraded to Premium through the app",
@@ -1031,7 +1033,10 @@ def test_unrelated_payment_or_delivery_does_not_redate_an_older_charge():
         "while I was upgrading my Spotify account settings", "when I upgraded my package manager",
         "when I started my subscription cancellation",
         "when I upgraded my student laptop", "when I started my Premium subscription cancellation",
-        "when I upgraded my plan settings",
+        "when I upgraded my plan settings", "when I upgraded my Spotify account’s settings",
+        "when I started my subscription cancellations", "when I upgraded my Premium plan privacy settings",
+        "when I started my subscription renewal cancellation", "when I started a family in London",
+        "when I started a family through adoption", "when I started a duo with my friend",
     ):
         text = f"Thanks, I was charged twice last week {detail} today. I got my refund yesterday."
         assert rule_based_intent(text) == ("other", False), text
@@ -1162,3 +1167,16 @@ def test_short_refund_receipt_accepts_only_an_adjacent_payment_retry():
         for prefix in ("I checked my bank. My payment succeeded", "My payment succeeded. I ordered a book"):
             text = f"{question} {prefix} and {receipt}."
             assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_general_confirmation_after_a_retry_preserves_the_retry_date():
+    for retry in ("it went through", "my payment succeeded"):
+        for confirmation in ("it's fixed", "I resolved it"):
+            for day in ("today", "last week"):
+                text = (
+                    "Thanks, my payment failed yesterday. "
+                    f"My payment failed {day} but {retry} {day} and {confirmation} today. "
+                    "My payment failed last week. It went through last week."
+                )
+                expected = ("other", False) if day == "today" else ("billing_charge", True)
+                assert rule_based_intent(text) == expected, text

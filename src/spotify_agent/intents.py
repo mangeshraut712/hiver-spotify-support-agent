@@ -302,11 +302,17 @@ def _billing_outcome_predates_incident(
     # that rules out unrelated objects such as "my family computer".
     label_end = rf"(?=$|[,.;!?]| (?:{time_label}|again|online|with|using|on|to|via|through|in|at|for|from)\b)"
     plan_noun = r"(?:plan|membership|subscription|account|package)"
+    # Distinguish the object ("plan privacy settings") from the place
+    # where the change happened ("upgraded my plan in settings").
+    nonbilling_object = (
+        r"(?:'s)?(?: (?!(?:in|at|on|from|through|via|and|but|with|when|after|before|while)\b)[a-z-]+)*"
+        r" (?:settings?|cancellations?|deletions?|managers?|recovery)\b"
+    )
     plan = (
         r"(?:(?:my|the|a|an) )?(?:(?:monthly|annual|yearly|paid) )?"
         r"(?:spotify account|(?:spotify )?(?:plan|membership|subscription|"
         rf"{_PLAN_NAME} {plan_noun}|{_PLAN_NAME}{label_end}))"
-        r"(?! (?:settings|cancellation|deletion|manager|recovery)\b)"
+        rf"(?!{nonbilling_object})"
     )
     attempt = r"(?:tried to|was trying to|attempted to)"
     signup = rf"(?:subscribed|signed up|{attempt} (?:subscribe|sign up)|was (?:subscribing|signing up))"
@@ -315,8 +321,10 @@ def _billing_outcome_predates_incident(
         rf"(?:(?:to|for|from) )?{plan}|{time_label}|again|"
         r"(?:with|using) (?:paypal|(?:my |a )?(?:credit |debit )?card)"
     )
+    # "Started a family" and "started a duo" need an explicit plan noun.
+    started = rf"started (?!(?:(?:my|the|a|an) )?(?:family|duo|student|individual){label_end}){plan}"
     subscription = (
-        rf"i (?:started {plan}|{signup} (?:to|for) spotify{label_end}|"
+        rf"i (?:{started}|{signup} (?:to|for) spotify{label_end}|"
         rf"{upgrade} (?:my |the )?account to {plan}|"
         rf"(?:{signup}|{upgrade}) (?:{subscription_detail}))"
     )
@@ -535,10 +543,10 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 prior_tail = t[previous.end():end].rstrip()
                 end = previous.start()
                 ending = re.search(outcome, prior_tail)
-                # A receipt and a retry may appear in either order. Check the
+                # A confirmation and retry may appear in either order. Check the
                 # failure against the retry and the charge against the receipt.
                 retry = ending if ending and ending["payment_success"] else None
-                if ending and not retry and not ending["general"]:
+                if ending and not retry:
                     preceding = re.search(outcome, prior_tail[:ending.start()].rstrip(" ,;:"))
                     if preceding and preceding["payment_success"]:
                         retry = preceding
