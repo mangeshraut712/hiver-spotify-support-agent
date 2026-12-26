@@ -193,8 +193,9 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
     ):
         t = t.strip()
         # A polite opening can precede a new charge or a direct refund request.
+        # Keep question marks in the preceding text when checking for resolution.
         followups = list(re.finditer(
-            r"(?:^|[.!?,;:]|\bbut\b|\bhowever\b)\s*"
+            r"(?:^|[.!,;:]|(?<=\?)|\bbut\b|\bhowever\b)\s*"
             r"(?:(?P<incident>(?:i(?: was| got| have been|'ve been) charged|you charged me) (?:twice|again)|"
             r"my payment (?:has )?failed)|"
             r"(?:can|could|how do) i (?:please )?(?:get|request) (?:a |my )?(?:full )?refund)\b",

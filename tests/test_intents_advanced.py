@@ -239,3 +239,12 @@ def test_past_context_does_not_resolve_a_new_request():
         "  I was charged twice, thanks for replying.",
     ):
         assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_question_before_historical_incident_is_not_confirmation():
+    for text in (
+        "Thanks, all good now? I was charged twice yesterday.",
+        "Thanks, it's fixed? My payment failed earlier.",
+        "Thanks, received my refund ? You charged me twice last week.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
