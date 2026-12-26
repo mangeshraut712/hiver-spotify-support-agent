@@ -817,3 +817,32 @@ def test_a_newer_card_charge_survives_an_older_refund():
     for unrelated in ("my card was mailed", "my replacement card was shipped", "my phone was charged again"):
         text = f"Thanks, I was charged twice last week and {unrelated} today. I got my refund yesterday."
         assert rule_based_intent(text) == ("other", False), text
+
+
+def test_compound_card_names_distinguish_charges_from_delivery_requests():
+    for card in ("new debit card", "replacement credit card", "replacement card", "new credit card"):
+        charge = f"Thanks, my {card} was charged twice today. I got my refund yesterday."
+        assert rule_based_intent(charge) == ("billing_charge", True), charge
+        for action in ("ordered", "requested", "asked for", "applied for"):
+            text = f"Thanks, I was charged twice last week. I {action} a {card}. It has not arrived today. I got my refund yesterday."
+            assert rule_based_intent(text) == ("other", False), text
+            explicit = text.replace("It has", "My refund has")
+            assert rule_based_intent(explicit) == ("billing_charge", True), explicit
+    text = "Thanks, where is my refund? I checked my debit card. It has not arrived today. My refund arrived yesterday."
+    assert rule_based_intent(text) == ("billing_charge", True)
+
+
+def test_a_resolved_payment_does_not_hide_an_unresolved_charge():
+    text = "Thanks, I was charged twice today. My payment failed last week but it went through last week. Where is my refund? I got it yesterday."
+    assert rule_based_intent(text) == ("billing_charge", True)
+    assert rule_based_intent(text.replace("got it yesterday", "got it today")) == ("other", False)
+
+
+def test_separate_receipt_and_retry_dates_resolve_their_own_incidents():
+    for status in ("My refund arrived", "I got it", "I received my refund"):
+        text = f"Thanks, my payment failed today. Where is my refund? {status} yesterday and my payment went through today."
+        assert rule_based_intent(text) == ("other", False), text
+        assert rule_based_intent(text.replace("through today", "through")) == ("billing_charge", True)
+        assert rule_based_intent(text.replace("through today", "through last week")) == ("billing_charge", True)
+        assert rule_based_intent(text.replace("my payment failed", "I was charged twice")) == ("billing_charge", True)
+        assert rule_based_intent(text.replace("Where is", "Today where is")) == ("billing_charge", True)

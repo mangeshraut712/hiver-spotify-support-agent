@@ -234,7 +234,8 @@ def _outcome_predates_clause(text: str, time_label: str, outcome: str) -> bool:
     return any(_billing_time_before(outcome, when) for when in events or periods)
 
 
-_BILLING_TARGET = r"(?:my|the) (?:(?:credit |debit |replacement |new )?card|(?:bank )?account)"
+_CARD = r"(?:(?:new|replacement) )?(?:(?:credit|debit) )?card"
+_BILLING_TARGET = rf"(?:my|the) (?:{_CARD}|(?:bank )?account)"
 _REPEATED_CHARGE = (
     r"(?:i(?: was| got| have been|'ve been) charged|"
     rf"{_BILLING_TARGET} (?:was|got|has been) charged|"
@@ -259,6 +260,7 @@ _REFUND_EVENT = re.compile(
     rf"(?P<refund>{_REFUND_SUBJECT})|"
     r"(?P<item>(?:for|on) (?:(?:my|the|an|a) )?(?:order(?: delivery)?|delivery|package|parcel|shipment))|"
     r"(?P<other>package|parcel|shipment|delivery|(?:my|the|an) order|"
+    rf"(?:ordered|requested|asked for|applied for) (?:a|my|the) {_CARD}|"
     r"card (?:was |has been )?(?:shipped|mailed|sent|dispatched))"
     r")\b"
 )
@@ -431,21 +433,30 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
 
             tail = t[last.end():]
             resolved = closing_outcome(last, tail)
-            if resolved and resolved["when"]:
-                # A later report does not reset the date of the
-                # underlying charge. Stop at an independently resolved issue.
+            if resolved and len(followups) > 1:
+                # A receipt and a successful retry can close different reports.
+                # Compare each report with its own outcome, skipping settled
+                # incidents without losing track of earlier unresolved ones.
+                terminal = re.search(outcome, tail)
+                # Only a dated retry establishes a different chronology.
+                retry_date = terminal["when"] if terminal and terminal["payment_success"] else None
                 end = last.start()
                 for previous in reversed(followups[:-1]):
                     prior_tail = t[previous.end():end].rstrip()
+                    end = previous.start()
                     if closing_outcome(previous, prior_tail):
-                        break
-                    if previous["reported"] and _billing_time_before(resolved["when"], previous["reported"]):
+                        continue
+                    when = resolved["when"]
+                    if previous["failed_payment"] and retry_date not in (None, "for me"):
+                        when = retry_date
+                    if not when:
+                        continue
+                    if previous["reported"] and _billing_time_before(when, previous["reported"]):
                         return "billing_charge", True
                     if _billing_outcome_predates_incident(
-                        prior_tail, time_label, resolved["when"], refund=bool(previous["refund_status"])
+                        prior_tail, time_label, when, refund=bool(previous["refund_status"])
                     ):
                         return "billing_charge", True
-                    end = previous.start()
             if not resolved and last.group("incident"):
                 description = f" {last['reported']}{tail}" if last["reported"] else tail
                 historical = re.fullmatch(rf"\s+({past_time})" + closing, description)
