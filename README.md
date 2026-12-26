@@ -21,7 +21,7 @@ This is a **prototype support agent for SpotifyCares-style Twitter support**, no
 
 Screenshots are from a real local run on 21 September 2026. Compose-mode used the bundled 40-pair sample index (no Kaggle download, no API key). Replay used checked-in predictions only. See [docs/screenshots/README.md](docs/screenshots/README.md).
 
-Compare a playback question with a billing dispute. The examples illustrate routing decisions. Evaluation labels are automated, so treat the scores as exploratory.
+Compare a playback question with a billing dispute. Try “Thanks, but I was charged twice” and “Thanks for the refund” to compare an open billing issue with a resolved one. The examples illustrate routing decisions. Evaluation labels are automated, so treat the scores as exploratory.
 
 [Intent definitions](src/spotify_agent/intents.py) · [Decision log](DECISION_LOG.md) · [Readiness notes](READINESS.md)
 
