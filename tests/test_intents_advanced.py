@@ -888,3 +888,21 @@ def test_polite_openings_without_commas_preserve_billing_chronology():
         assert rule_based_intent(resolved) == ("other", False), resolved
         assert rule_based_intent(f"{opening}where is my refund?") == ("billing_charge", True)
         assert rule_based_intent(f"{opening}for the refund!") == ("other", False)
+
+
+def test_recurrence_pronouns_keep_the_later_transaction_date():
+    for report, outcome in (("I was charged twice", "I got my refund"), ("my payment failed", "It went through")):
+        for recurrence in ("and it happened again today", "but today it happened again", ". It happened again today"):
+            text = f"Thanks, {report} yesterday {recurrence}. {outcome} yesterday."
+            assert rule_based_intent(text) == ("billing_charge", True), text
+            assert rule_based_intent(text.replace(f"{outcome} yesterday", f"{outcome} today")) == ("other", False)
+    text = "Thanks, I was charged twice last week. My delivery was delayed and it happened again today. I got my refund yesterday."
+    assert rule_based_intent(text) == ("other", False)
+
+
+def test_a_preceding_confirmation_can_close_an_earlier_historical_report():
+    for historical in ("My payment failed yesterday", "Yesterday my payment failed"):
+        text = f"Thanks, it's fixed today. {historical}. I was charged twice last week but I got my refund last week."
+        assert rule_based_intent(text) == ("other", False), text
+        assert rule_based_intent(text.replace("fixed today", "fixed last week")) == ("billing_charge", True)
+        assert rule_based_intent(text.replace("twice last week", "twice today")) == ("billing_charge", True)

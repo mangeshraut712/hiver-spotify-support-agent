@@ -257,6 +257,7 @@ _REFUND_EVENT = re.compile(
     r"(?:has not|hasn't|had not|hadn't|never) arrived)|"
     rf"{_MISSING_RECEIPT} (?:it|(?:my|the) {_REFUND_SUBJECT}))|"
     rf"(?P<incident>{_REPEATED_CHARGE}|{_FAILED_PAYMENT})|"
+    r"(?P<recurrence>it (?:happened|failed) again)|"
     rf"(?P<refund>{_REFUND_SUBJECT})|"
     r"(?P<item>(?:for|on) (?:(?:my|the|an|a) )?(?:order(?: delivery)?|delivery|package|parcel|shipment))|"
     r"(?P<other>package|parcel|shipment|delivery|(?:my|the|an) order|"
@@ -282,6 +283,7 @@ def _billing_outcome_predates_incident(
         text,
     )
     refers_to_refund = refund or receipt
+    billing_subject = True
     for index, clause in enumerate(clauses):
         # Keep dates with the event they qualify. A date after a charge
         # remains its date unless punctuation introduces a new report.
@@ -303,14 +305,18 @@ def _billing_outcome_predates_incident(
                         refers_to_refund = False
                     continue
             if event["other"] or event["item"]:
+                billing_subject = False
                 refers_to_refund = False
                 refund_report = False
+            elif event["incident"]:
+                billing_subject = True
             elif event["refund"] or "refund" in event[0]:
+                billing_subject = True
                 refers_to_refund = True
                 refund_report = True
                 qualifier_start = event.end()
-            if event["missing"] or event["incident"]:
-                linked = bool(event["incident"] or refers_to_refund)
+            if event["missing"] or event["incident"] or event["recurrence"]:
+                linked = billing_subject if event["recurrence"] else bool(event["incident"] or refers_to_refund)
                 prefix = clause[start:event.start()]
                 # In "invoice, today, it was missing" the first comma
                 # separates the check from the dated report.
@@ -424,6 +430,19 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     )
                     prefix = re.match(rf"(?:\s+(?:yet|{time_label}))?[.,!?;:]*\s*(?:but |and )?", message)
                     match = re.compile(receipt).match(message, prefix.end())
+                if not match and incident["incident"]:
+                    # An adjacent confirmation can precede a historical report,
+                    # even when a different transaction follows it.
+                    description = f" {incident['reported']}{message}" if incident["reported"] else message
+                    historical = re.fullmatch(rf"\s+({past_time})" + closing, description)
+                    if historical:
+                        prefix = t[:incident.start()].rstrip(" ,;")
+                        confirmation = re.search(boundary + general + qualifier + closing, prefix)
+                        if confirmation and (
+                            confirmation["when"] in (None, "for me")
+                            or _billing_time_before(historical[1], confirmation["when"])
+                        ):
+                            return confirmation
                 if match and match["when"] and incident["reported"]:
                     if _billing_time_before(match["when"], incident["reported"]):
                         return None
@@ -436,15 +455,6 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
 
             tail = t[last.end():]
             resolved = closing_outcome(last, tail)
-            if not resolved and last.group("incident"):
-                description = f" {last['reported']}{tail}" if last["reported"] else tail
-                historical = re.fullmatch(rf"\s+({past_time})" + closing, description)
-                if historical:
-                    prefix = t[:last.start()].rstrip(" ,;")
-                    resolved = re.search(boundary + general + qualifier + closing, prefix)
-                    if resolved and resolved["when"] not in (None, "for me"):
-                        if not _billing_time_before(historical[1], resolved["when"]):
-                            return "billing_charge", True
             if resolved and len(followups) > 1:
                 # A receipt and a successful retry can close different reports.
                 # Compare each report with its own outcome, skipping settled
