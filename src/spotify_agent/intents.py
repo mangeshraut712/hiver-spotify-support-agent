@@ -297,11 +297,16 @@ def _billing_outcome_predates_incident(
     # Require a billing target, not a prefix of "account settings" or
     # "package manager". Bare Spotify is a service for signup, but "upgraded
     # Spotify" and "started Spotify" can just describe the app.
-    plan_end = rf"(?= (?:{time_label}|again|online|with|using|on|to|via)\b)"
+    # A complete plan noun can have intervening details before its date.
+    # Only ambiguous standalone labels like "family" need a boundary
+    # that rules out unrelated objects such as "my family computer".
+    label_end = rf"(?=$|[,.;!?]| (?:{time_label}|again|online|with|using|on|to|via|through|in|at|for|from)\b)"
+    plan_noun = r"(?:plan|membership|subscription|account|package)"
     plan = (
         r"(?:(?:my|the|a|an) )?(?:(?:monthly|annual|yearly|paid) )?"
         r"(?:spotify account|(?:spotify )?(?:plan|membership|subscription|"
-        rf"{_PLAN_NAME}(?: (?:plan|membership|subscription|account|package))?)){plan_end}"
+        rf"{_PLAN_NAME} {plan_noun}|{_PLAN_NAME}{label_end}))"
+        r"(?! (?:settings|cancellation|deletion|manager|recovery)\b)"
     )
     attempt = r"(?:tried to|was trying to|attempted to)"
     signup = rf"(?:subscribed|signed up|{attempt} (?:subscribe|sign up)|was (?:subscribing|signing up))"
@@ -311,7 +316,7 @@ def _billing_outcome_predates_incident(
         r"(?:with|using) (?:paypal|(?:my |a )?(?:credit |debit )?card)"
     )
     subscription = (
-        rf"i (?:started {plan}|{signup} (?:to|for) spotify{plan_end}|"
+        rf"i (?:started {plan}|{signup} (?:to|for) spotify{label_end}|"
         rf"{upgrade} (?:my |the )?account to {plan}|"
         rf"(?:{signup}|{upgrade}) (?:{subscription_detail}))"
     )
