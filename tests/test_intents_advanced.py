@@ -994,6 +994,7 @@ def test_payment_actions_and_subscription_packages_date_the_incident():
         for detail in (
             "when my payment went through", "after the payment succeeded", "when my payment was processed",
             "when I paid", "when I tried to pay", "while I was trying to pay",
+            "when I upgraded my plan using account settings", "when I upgraded my subscription by changing settings",
             "when I started a Family plan in London", "when I upgraded my plan in settings",
             "when I upgraded to Family through the app", "when I upgraded my plan from account settings",
             "when I upgraded my plan through the website", "when I started my subscription for the first time",
@@ -1180,3 +1181,15 @@ def test_general_confirmation_after_a_retry_preserves_the_retry_date():
                 )
                 expected = ("other", False) if day == "today" else ("billing_charge", True)
                 assert rule_based_intent(text) == expected, text
+
+
+def test_stale_retry_can_be_followed_by_a_current_payment_fix():
+    for retry in ("it went through", "my payment succeeded"):
+        for confirmation in ("it's fixed", "I resolved it"):
+            text = f"My payment failed today. {retry} last week and {confirmation} today."
+            for prefix in ("Thanks, ", "Thanks, my payment failed yesterday. "):
+                assert rule_based_intent(prefix + text) == ("other", False), text
+                stale = text.replace(f"{confirmation} today", f"{confirmation} yesterday")
+                assert rule_based_intent(prefix + stale) == ("billing_charge", True), stale
+                receipt = text.replace(confirmation, "I got my refund")
+                assert rule_based_intent(prefix + receipt) == ("billing_charge", True), receipt

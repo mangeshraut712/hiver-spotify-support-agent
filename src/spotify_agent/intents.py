@@ -305,7 +305,7 @@ def _billing_outcome_predates_incident(
     # Distinguish the object ("plan privacy settings") from the place
     # where the change happened ("upgraded my plan in settings").
     nonbilling_object = (
-        r"(?:'s)?(?: (?!(?:in|at|on|from|through|via|and|but|with|when|after|before|while)\b)[a-z-]+)*"
+        r"(?:'s)?(?: (?!(?:in|at|on|from|through|via|using|by|and|but|with|when|after|before|while)\b)[a-z-]+)*"
         r" (?:settings?|cancellations?|deletions?|managers?|recovery)\b"
     )
     plan = (
@@ -561,6 +561,10 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                         prior_tail = prior_tail[:retry.start()].rstrip() + prior_tail[retry.end():]
                 relevant = retry if previous["failed_payment"] and retry else ending
                 settled = closing_outcome(previous, prior_tail, relevant)
+                # An old retry cannot settle a newer failure. A subsequent
+                # confirmation for this failure can, even if a refund cannot.
+                if not settled and previous["failed_payment"] and retry and ending and ending["general"]:
+                    settled = closing_outcome(previous, prior_tail, ending)
                 if previous is last:
                     if not settled:
                         return "billing_charge", True
@@ -570,7 +574,7 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     # newest comparable date within each kind of outcome.
                     receipt = settled
                     if retry:
-                        date = retry_date(retry, settled)
+                        date = settled["when"] if previous["failed_payment"] else retry_date(retry, settled)
                         if not has_retry or newer(date, payment_date):
                             payment_date = date
                         has_retry = True
