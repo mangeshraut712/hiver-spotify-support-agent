@@ -218,3 +218,24 @@ def test_billing_followups_respect_the_last_request_and_explicit_outcome():
         "Thanks, my payment failed but all good now. But you charged me twice.",
     ):
         assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_explicit_resolutions_with_context():
+    for text in (
+        "Thanks, my payment failed but went through on retry this morning.",
+        "Thanks, I was charged twice but received my refund yesterday.",
+        "Thanks, my payment failed but it's fixed now and working again.",
+        "Thanks, all good now but I was charged twice yesterday.",
+        "Thanks, all good now however my payment failed earlier.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_past_context_does_not_resolve_a_new_request():
+    for text in (
+        "Thanks, all good now. Can I get a refund for yesterday?",
+        "Thanks, all good now. You charged me twice today for last week.",
+        "Thanks, my payment failed but it's fixed now?",
+        "  I was charged twice, thanks for replying.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text

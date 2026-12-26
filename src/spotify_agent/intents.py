@@ -191,11 +191,12 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
         r"you('re| are) (a )?lifesaver|all good now",
         t.strip(),
     ):
+        t = t.strip()
         # A polite opening can precede a new charge or a direct refund request.
         followups = list(re.finditer(
             r"(?:^|[.!?,;:]|\bbut\b|\bhowever\b)\s*"
-            r"(?:(?:i(?: was| got| have been|'ve been) charged|you charged me) (?:twice|again)|"
-            r"my payment (?:has )?failed|"
+            r"(?:(?P<incident>(?:i(?: was| got| have been|'ve been) charged|you charged me) (?:twice|again)|"
+            r"my payment (?:has )?failed)|"
             r"(?:can|could|how do) i (?:please )?(?:get|request) (?:a |my )?(?:full )?refund)\b",
             t,
         ))
@@ -208,10 +209,17 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 r"(?:(?:it is |it's |it was |now )?(?:all good|resolved|fixed|sorted)(?: now)?|"
                 r"(?:it |my payment )?(?:went through|succeeded)(?: on retry)?|"
                 r"(?:i )?(?:received|got) (?:a |my |the )?refund)"
+                r"(?:\s+(?:yesterday|today|last week|this morning|just now|earlier|for me))?"
+                r"(?:\s+and (?:working again|everything works|thanks))?"
                 r"\s*(?=$|[.!;,])"
             )
-            historical = re.search(r"\b(?:yesterday|earlier|last week)\b", t[last.end():])
-            resolved = outcome.search(t[last.end():]) or (historical and outcome.search(t[:last.start()+1]))
+            # A past date must qualify the incident itself. A refund request
+            # for yesterday's charge is still a new request.
+            tail = t[last.end():]
+            historical = last.group("incident") and re.match(
+                r"\s+(?:yesterday|earlier|last week)\b", tail
+            )
+            resolved = outcome.search(tail) or (historical and outcome.search(t[:last.start()]))
             if not resolved:
                 return "billing_charge", True
         if not re.search(r"\bstill\b|please help|can't|cannot|need (help|to)", t):
