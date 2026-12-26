@@ -876,3 +876,15 @@ def test_intervening_receipts_do_not_redate_payment_resolutions():
         text = f"Thanks, my payment failed today. Where is my refund? {receipt} today. I was charged twice last week. It was fixed yesterday."
         assert rule_based_intent(text) == ("billing_charge", True), text
         assert rule_based_intent(text.replace("fixed yesterday", "fixed today")) == ("other", False)
+
+
+def test_polite_openings_without_commas_preserve_billing_chronology():
+    for opening in ("Thanks ", "Thank you ", "Thanks — ", "Thank you–", "Thanks\n"):
+        history = "I was charged twice today. My payment failed last week but it went through last week."
+        text = f"{opening}{history} Where is my refund? I got it yesterday."
+        assert rule_based_intent(text) == ("billing_charge", True), text
+        assert rule_based_intent(text.replace("it yesterday", "it today")) == ("other", False)
+        resolved = f"{opening}it's fixed today. Yesterday I was charged twice."
+        assert rule_based_intent(resolved) == ("other", False), resolved
+        assert rule_based_intent(f"{opening}where is my refund?") == ("billing_charge", True)
+        assert rule_based_intent(f"{opening}for the refund!") == ("other", False)

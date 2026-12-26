@@ -348,8 +348,9 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
         r"you('re| are) (a )?lifesaver|all good now",
         t.strip(),
     ):
-        t = t.strip()
-        # A polite opening can precede a new charge or a direct refund request.
+        # Treat a greeting without a comma as a clause boundary for both
+        # the first report and any resolution before a historical report.
+        t = re.sub(r"^(thanks|thank you)(?:\s*[-–—]\s*|\s+)", r"\1, ", t.strip())
         # Keep question marks in the preceding text when checking for resolution.
         refund_status = (
             rf"(?:where(?: is|'s) my {_REFUND_SUBJECT}|"
