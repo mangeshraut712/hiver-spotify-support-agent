@@ -7,17 +7,22 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from spotify_agent.retrieve import ReplyRetriever
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
-from spotify_agent.agent import SupportAgent
-from spotify_agent.baselines import SimpleBaseline, TrivialBaseline
-from spotify_agent.retrieve import ReplyRetriever
-
 
 def get_system(name: str, retriever: ReplyRetriever | None = None):
+    # Argument parsing and help should not initialize the retrieval stack.
+    from spotify_agent.agent import SupportAgent
+    from spotify_agent.baselines import SimpleBaseline, TrivialBaseline
+    from spotify_agent.retrieve import ReplyRetriever
+
     if name == "trivial":
         return TrivialBaseline()
     if name not in ("agent", "simple"):
