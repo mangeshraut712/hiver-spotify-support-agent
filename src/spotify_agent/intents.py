@@ -192,18 +192,28 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
         t.strip(),
     ):
         # A polite opening can precede a new charge or a direct refund request.
-        billing_followup = re.search(
+        followups = list(re.finditer(
             r"(?:^|[.!?,;:]|\bbut\b|\bhowever\b)\s*"
-            r"(?:(?:i (?:was|got|have been) charged|you charged me) (?:twice|again)|"
+            r"(?:(?:i(?: was| got| have been|'ve been) charged|you charged me) (?:twice|again)|"
             r"my payment (?:has )?failed|"
-            r"(?:can|could|how do) i (?:get|request) (?:a |my )?refund)\b",
+            r"(?:can|could|how do) i (?:please )?(?:get|request) (?:a |my )?(?:full )?refund)\b",
             t,
-        )
-        if billing_followup and not re.search(
-            r"\b(?:all good now|resolved now|fixed now|sorted now)\b",
-            t[billing_followup.end():],
-        ):
-            return "billing_charge", True
+        ))
+        if followups:
+            last = followups[-1]
+            # Match affirmative outcomes at clause boundaries. A question,
+            # negation or request to fix the issue is not evidence of success.
+            outcome = re.compile(
+                r"(?:^|[,.!;:]|\bbut\b|\band\b)\s*"
+                r"(?:(?:it is |it's |it was |now )?(?:all good|resolved|fixed|sorted)(?: now)?|"
+                r"(?:it |my payment )?(?:went through|succeeded)(?: on retry)?|"
+                r"(?:i )?(?:received|got) (?:a |my |the )?refund)"
+                r"\s*(?=$|[.!;,])"
+            )
+            historical = re.search(r"\b(?:yesterday|earlier|last week)\b", t[last.end():])
+            resolved = outcome.search(t[last.end():]) or (historical and outcome.search(t[:last.start()+1]))
+            if not resolved:
+                return "billing_charge", True
         if not re.search(r"\bstill\b|please help|can't|cannot|need (help|to)", t):
             return "other", False
 
