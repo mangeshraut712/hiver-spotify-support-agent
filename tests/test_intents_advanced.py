@@ -582,3 +582,27 @@ def test_refund_dates_distinguish_bank_checks_from_missing_reports():
         assert rule_based_intent(text) == ("other", False), text
         text = f"Thanks, I never got my refund today and {context}. My refund arrived yesterday."
         assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_new_billing_reports_after_conjunctions_keep_their_dates():
+    for report in (
+        "and I never got it today", "and I didn't get my refund today",
+        "but I did not get it today", "when my payment failed today",
+        "after I was charged again today", "while I was charged twice today",
+        "and you charged me again this morning", "but I was charged again today",
+    ):
+        text = f"Thanks, I never got my refund last week {report}. My refund arrived yesterday."
+        assert rule_based_intent(text) == ("billing_charge", True), text
+        assert rule_based_intent(text.replace("arrived yesterday", "arrived today")) == ("other", False), text
+
+
+def test_unrelated_delivery_does_not_date_an_explicit_refund_receipt():
+    for delivery in (
+        "My card shipped. It hadn't arrived today.",
+        "My package shipped. I hadn't received it today.",
+        "My new card was mailed and it was missing today.",
+    ):
+        text = f"Thanks, where is my refund? {delivery} My refund arrived yesterday."
+        assert rule_based_intent(text) == ("other", False), text
+        explicit = f"Thanks, where is my refund? {delivery} My refund was missing today. My refund arrived yesterday."
+        assert rule_based_intent(explicit) == ("billing_charge", True), explicit

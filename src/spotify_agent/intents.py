@@ -222,6 +222,14 @@ def _outcome_predates_clause(text: str, time_label: str, outcome: str) -> bool:
     return any(_billing_time_before(outcome, when) for when in events or periods)
 
 
+_REPEATED_CHARGE = r"(?:i(?: was| got| have been|'ve been) charged|you charged me) (?:twice|again)"
+_FAILED_PAYMENT = r"my payment (?:has )?failed"
+_MISSING_RECEIPT = (
+    r"i(?: never (?:got|received)| (?:did not|didn't) (?:get|receive)|"
+    r"(?: have not| haven't|'ve not| had not| hadn't) (?:got|gotten|received))"
+)
+
+
 def _billing_outcome_predates_incident(
     text: str, time_label: str, outcome: str, *, refund: bool = False
 ) -> bool:
@@ -229,24 +237,32 @@ def _billing_outcome_predates_incident(
     text = re.sub(rf"[ap]\.m\.(?=\s+{time_label}\b)", " ", text)
     if not refund:
         return _outcome_predates_clause(text, time_label, outcome)
-    # Only the first clause continues the initial refund question. A new
-    # observation ("and I checked my bank today") does not date the refund.
+    # A bank check has its own date. Keep the original report and later
+    # billing events separate so an observation cannot date either one.
     clauses = re.split(
-        r"[.!?;]|\b(?:and|but)\s+(?=i\b|my\b|it\b)|"
-        r"\b(?:after|when|while)\s+(?=i\b|checking\b|calling\b)|"
-        r"\b(?:and |but )?(?=i (?:checked|called|looked)\b)",
+        r"[.!?;]|\b(?:and|but|after|when|while)\s+(?=i\b|my\b|it\b|you\b|checking\b|calling\b)|"
+        r"\b(?=i (?:checked|called|looked)\b)",
         text,
     )
     missing = re.compile(
-        r"\b(?:(?:my refund|the refund|it) (?:is|was) (?:still )?missing|"
-        r"(?:my refund|the refund|it) (?:has not|hasn't|had not|hadn't|never) arrived|"
-        r"i (?:have not|haven't|had not|hadn't|never) received (?:it|my refund|the refund))\b"
+        r"\b(?:(?:my refund|the refund|it) (?:(?:is|was) (?:still )?missing|"
+        r"(?:has not|hasn't|had not|hadn't|never) arrived)|"
+        rf"{_MISSING_RECEIPT} (?:it|my refund|the refund))\b"
     )
-    return any(
-        _outcome_predates_clause(clause, time_label, outcome)
-        for index, clause in enumerate(clauses)
-        if index == 0 or missing.search(clause)
-    )
+    incident = re.compile(rf"\b(?:{_REPEATED_CHARGE}|{_FAILED_PAYMENT})\b")
+    adjacent = True
+    for index, clause in enumerate(clauses):
+        if not clause.strip():
+            continue
+        report = missing.search(clause)
+        # After another subject, "it" may be a card or package. Require
+        # an explicit refund reference to resume the chain of reports.
+        linked = report and (adjacent or "refund" in report[0])
+        if index == 0 or linked or incident.search(clause):
+            if _outcome_predates_clause(clause, time_label, outcome):
+                return True
+        adjacent = bool(linked) or bool(re.fullmatch(rf"\s*(?:yet|{time_label})\s*", clause))
+    return False
 
 
 def rule_based_intent(text: str) -> tuple[str, bool]:
@@ -267,14 +283,12 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
         # Keep question marks in the preceding text when checking for resolution.
         refund_status = (
             r"(?:where(?: is|'s) my refund|"
-            r"i(?: never (?:got|received)| (?:did not|didn't) get|"
-            r"(?: have not| haven't|'ve not) received) (?:my|the) refund|"
+            rf"{_MISSING_RECEIPT} (?:my|the) refund|"
             r"my refund (?:has not|hasn't|never) arrived)"
         )
         followups = list(re.finditer(
             r"(?:^|[.!,;:]|(?<=\?)|\bbut\b|\bhowever\b)\s*"
-            r"(?:(?P<incident>(?:i(?: was| got| have been|'ve been) charged|you charged me) (?:twice|again)|"
-            r"(?P<failed_payment>my payment (?:has )?failed))|"
+            rf"(?:(?P<incident>{_REPEATED_CHARGE}|(?P<failed_payment>{_FAILED_PAYMENT}))|"
             rf"(?P<refund_status>(?:(?:thanks|thank you)\s+)?{refund_status})|"
             r"(?:can|could|how do) i (?:please )?(?:get|request) (?:a |my )?(?:full )?refund)\b",
             t,
@@ -299,10 +313,16 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 r"(?: so much| very much| again)?(?: for (?:your |the )?help)?)?"
                 r"[.!]*$"
             )
+            arrived = r" (?:has )?(?:now |just )?arrived"
+            received = (
+                r"i(?: have|'ve)? (?:just |now |finally )?"
+                r"(?:got|gotten|received) (?:my|the|a) refund"
+            )
             outcome = (
                 boundary
                 + rf"(?:{general}|"
                 r"(?P<payment_success>(?:then )?(?:it |my payment )?(?:went through|succeeded)(?: on retry)?)|"
+                rf"(?:my refund{arrived}|{received})(?: now)?|"
                 r"(?:i )?(?:received|got) (?:a |my |the )?refund|"
                 r"(?:it was|it has been|it's been|i was|i have been|i've been) refunded(?: in full)?|"
                 r"i (?:fixed|resolved) it)"
@@ -319,19 +339,14 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     if match and match["payment_success"]:
                         return None
                 if not match and incident["refund_status"]:
-                    # An explicit receipt can follow a bank check or other context.
-                    # A pronoun might refer to a different item, so keep it adjacent.
-                    arrived = r" (?:has )?(?:now |just )?arrived"
-                    ending = r"(?: now)?" + qualifier + closing
-                    received = (
-                        r"i(?: have|'ve)? (?:just |now |finally )?"
-                        r"(?:got|gotten|received) (?:my|the|a) refund"
+                    # Without a sentence boundary, only accept a receipt
+                    # immediately after the question. "It" may refer to another item.
+                    receipt = (
+                        rf"(?:i (?:just )?(?:got|received) it|(?:it|my refund){arrived}|{received})"
+                        r"(?: now)?" + qualifier + closing
                     )
-                    match = re.search(boundary + rf"(?:my refund{arrived}|{received})" + ending, message)
-                    if not match:
-                        receipt = rf"(?:i (?:just )?(?:got|received) it|(?:it|my refund){arrived})" + ending
-                        prefix = re.match(rf"(?:\s+(?:yet|{time_label}))?[.,!?;:]*\s*(?:but |and )?", message)
-                        match = re.compile(receipt).match(message, prefix.end())
+                    prefix = re.match(rf"(?:\s+(?:yet|{time_label}))?[.,!?;:]*\s*(?:but |and )?", message)
+                    match = re.compile(receipt).match(message, prefix.end())
                 if match and match["when"] and _billing_outcome_predates_incident(
                     message[:match.start()], time_label, match["when"], refund=bool(incident["refund_status"])
                 ):
