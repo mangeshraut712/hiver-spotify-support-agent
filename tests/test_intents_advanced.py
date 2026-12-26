@@ -606,3 +606,23 @@ def test_unrelated_delivery_does_not_date_an_explicit_refund_receipt():
         assert rule_based_intent(text) == ("other", False), text
         explicit = f"Thanks, where is my refund? {delivery} My refund was missing today. My refund arrived yesterday."
         assert rule_based_intent(explicit) == ("billing_charge", True), explicit
+
+
+def test_refund_remains_the_subject_across_billing_context():
+    for context in (
+        "I checked my bank.", "I called support.", "I was charged twice last week.",
+        "I looked again and", "I checked my card statement.",
+        "My parcel shipped. I called about my refund.",
+    ):
+        text = f"Thanks, where is my refund? {context} It hadn't arrived today. My refund arrived yesterday."
+        assert rule_based_intent(text) == ("billing_charge", True), text
+        assert rule_based_intent(text.replace("arrived yesterday", "arrived today")) == ("other", False), text
+
+
+def test_bank_check_does_not_turn_a_delivery_back_into_a_refund():
+    for context in (
+        "My parcel shipped. I called support.", "My replacement card was mailed last week.",
+        "My package shipped yesterday and I checked today.", "My order was dispatched.",
+    ):
+        text = f"Thanks, where is my refund? {context} It hadn't arrived today. My refund arrived yesterday."
+        assert rule_based_intent(text) == ("other", False), text

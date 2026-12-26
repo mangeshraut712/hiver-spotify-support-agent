@@ -250,18 +250,27 @@ def _billing_outcome_predates_incident(
         rf"{_MISSING_RECEIPT} (?:it|my refund|the refund))\b"
     )
     incident = re.compile(rf"\b(?:{_REPEATED_CHARGE}|{_FAILED_PAYMENT})\b")
-    adjacent = True
+    # A bank check or phone call doesn't change the subject of "it".
+    # A separate delivery does, until the customer names the refund again.
+    subject = re.compile(
+        r"\b(?P<refund>refund)\b|"
+        r"\b(?:package|parcel|shipment|delivery|(?:my|the|an) order|replacement card|new card)\b|"
+        r"\bcard (?:was |has been )?(?:shipped|mailed|sent|dispatched)\b"
+    )
+    refers_to_refund = True
     for index, clause in enumerate(clauses):
         if not clause.strip():
             continue
         report = missing.search(clause)
-        # After another subject, "it" may be a card or package. Require
-        # an explicit refund reference to resume the chain of reports.
-        linked = report and (adjacent or "refund" in report[0])
+        before_report = clause[:report.start()] if report else clause
+        for mention in subject.finditer(before_report):
+            refers_to_refund = bool(mention["refund"])
+        if report and "refund" in report[0]:
+            refers_to_refund = True
+        linked = report and refers_to_refund
         if index == 0 or linked or incident.search(clause):
             if _outcome_predates_clause(clause, time_label, outcome):
                 return True
-        adjacent = bool(linked) or bool(re.fullmatch(rf"\s*(?:yet|{time_label})\s*", clause))
     return False
 
 
@@ -322,8 +331,8 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 boundary
                 + rf"(?:{general}|"
                 r"(?P<payment_success>(?:then )?(?:it |my payment )?(?:went through|succeeded)(?: on retry)?)|"
-                rf"(?:my refund{arrived}|{received})(?: now)?|"
-                r"(?:i )?(?:received|got) (?:a |my |the )?refund|"
+                rf"(?P<receipt>(?:my refund{arrived}|{received})(?: now)?|"
+                r"(?:i )?(?:received|got) (?:a |my |the )?refund)|"
                 r"(?:it was|it has been|it's been|i was|i have been|i've been) refunded(?: in full)?|"
                 r"i (?:fixed|resolved) it)"
                 + qualifier + closing
@@ -348,7 +357,8 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     prefix = re.match(rf"(?:\s+(?:yet|{time_label}))?[.,!?;:]*\s*(?:but |and )?", message)
                     match = re.compile(receipt).match(message, prefix.end())
                 if match and match["when"] and _billing_outcome_predates_incident(
-                    message[:match.start()], time_label, match["when"], refund=bool(incident["refund_status"])
+                    message[:match.start()], time_label, match["when"],
+                    refund=bool(incident["refund_status"] or match.groupdict().get("receipt")),
                 ):
                     return None
                 return match
