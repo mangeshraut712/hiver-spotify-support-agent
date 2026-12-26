@@ -130,3 +130,43 @@ def test_llm_escalation_without_a_usable_draft_recomposes_for_escalate(monkeypat
     assert output.decision == "escalate"
     assert output.reply == agent_mod.compose_reply("other", "my playlist vanished", [historical], "escalate")
     assert output.reply != historical.brand_reply_text
+
+
+def test_polite_refund_status_questions_get_the_same_billing_reply(monkeypatch):
+    monkeypatch.setenv("AGENT_REPLY_MODE", "compose")
+    agent = SupportAgent(_StubRetriever())
+    direct = agent.run("Where is my refund?")
+    assert direct.intent == "billing_charge"
+    assert "refund" in direct.reply.lower()
+    for text in (
+        "Thanks! Where is my refund?",
+        "Thank you for replying, but where’s my refund?",
+        "Thanks, I haven't received my refund.",
+        "Thank you, but I never got the refund.",
+        "Thanks. My refund hasn't arrived.",
+        "Thanks, I have not yet received my refund.",
+        "Thank you, my refund hasn’t yet arrived.",
+    ):
+        result = agent.run(text)
+        assert result.intent == "billing_charge", text
+        assert result.decision == "escalate", text
+        assert result.reply == direct.reply, text
+
+
+def test_wrapped_refund_followups_keep_the_same_routing_and_reply(monkeypatch):
+    monkeypatch.setenv("AGENT_REPLY_MODE", "compose")
+    agent = SupportAgent(_StubRetriever())
+    for text, expected in (
+        ("Thanks! Where is my{}refund?", "billing_charge"),
+        ("Thank you, my refund hasn't{}arrived.", "billing_charge"),
+        ("Thanks! Where is my refund? I received my{}refund today.", "other"),
+        ("Thank{}you, my payment failed yesterday. It went through today.", "other"),
+    ):
+        direct = agent.run(text.format(" "))
+        assert direct.intent == expected
+        for separator in ("\n", "\u00a0", "  "):
+            message = text.format(separator)
+            result = agent.run(message)
+            assert result.intent == direct.intent, message
+            assert result.decision == direct.decision, message
+            assert result.reply == direct.reply, message

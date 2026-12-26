@@ -21,7 +21,9 @@ This is a **prototype support agent for SpotifyCares-style Twitter support**, no
 
 Screenshots are from a real local run on 21 September 2026. Compose-mode used the bundled 40-pair sample index (no Kaggle download, no API key). Replay used checked-in predictions only. See [docs/screenshots/README.md](docs/screenshots/README.md).
 
-Compare a playback question with a billing dispute. Try “Thanks, but I was charged twice” and “Thanks for the refund” to compare an open billing issue with a resolved one. The examples illustrate routing decisions. Evaluation labels are automated, so treat the scores as exploratory.
+Compare a playback question with a billing dispute. Try “Thanks! Where is my refund?” and “Thanks for the refund” to compare an open billing issue with a resolved one. “I have not yet received my refund” and “I have not received my refund yet” both keep a polite follow-up open. Evaluation labels are automated, so treat the scores as exploratory.
+
+Yesterday’s refund leaves a duplicate charge open when the customer paid, subscribed or upgraded their plan today. This includes “I subscribed to Spotify today” and “I upgraded my Premium Family plan through the website today.” Changing account settings leaves the charge date unchanged. Upgrading a plan using those settings can establish a new charge date. “I started a Family plan” describes a subscription. “I started a family” does not. An explicit charge date takes precedence over the invoice period. When a message lists several transactions out of order, the agent tracks the latest dated refund and successful payment retry separately, even when several confirmations follow the retry. If a retry predates the failure, a later “it’s fixed today” can still resolve that payment. The agent compares that date with other confirmations. A newer refund for a separate charge does not change when the payment was fixed. Extra whitespace in polite follow-ups does not affect routing.
 
 [Intent definitions](src/spotify_agent/intents.py) · [Decision log](DECISION_LOG.md) · [Readiness notes](READINESS.md)
 

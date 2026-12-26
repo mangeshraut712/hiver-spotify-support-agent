@@ -197,30 +197,213 @@ def _billing_time_before(first: str, second: str) -> bool:
     }
 
 
-def _billing_outcome_predates_incident(text: str, time_label: str, outcome: str) -> bool:
+_PAST_TIME = (
+    r"(?:yesterday(?: morning| afternoon| evening| night)?|"
+    r"earlier(?: today| this morning| this week)?|last week)"
+)
+_BILLING_TIME = rf"(?:{_PAST_TIME}|today|this morning|just now)"
+_BILLING_PERIOD_SUFFIX = r"'s\s+(?:invoice|renewal|charge|bill|payment|transaction)s?\b"
+
+
+def _outcome_predates_clause(text: str, time_label: str, outcome: str) -> bool:
     """Compare linked incidents, using the billing period only if no event date is given."""
-    text = re.sub(rf"[ap]\.m\.(?=\s+{time_label}\b)", " ", text)
     # Keep "yesterday, and again today" together, but stop at "I checked today".
     linked = rf"\s*(?:(?:and|but)\s+)?(?:(?:again|only)\s+)?{time_label}\b"
     clause = re.split(rf"[.!?;]|,(?!{linked})", text, maxsplit=1)[0]
     observation = re.compile(
-        r"\b(?:checked|noticed|saw|found out|got a notice|received a notice|according to)\s+"
+        r"\b(?:checked|reviewed|noticed|saw|found out|got a notice|received a notice|according to)\s+"
         r"(?:(?:it|this|that)\s+)?$"
     )
     events, periods = [], []
+    check_time_start = None
     for date in re.finditer(rf"\b{time_label}\b", clause):
         before, after = clause[:date.start()], clause[date.end():]
         # In "checked today's invoice" the date describes the bill. In
         # "checked today" or "today's notice" it only dates the observation.
-        if observation.search(before) and not re.match(
-            r"'s\s+(?:invoice|renewal|charge|bill|payment|transaction)s?\b", after
-        ):
-            continue
+        if observation.search(before):
+            bill = re.match(_BILLING_PERIOD_SUFFIX, after)
+            if not bill:
+                continue
+            # In "checked last week's invoice today", only the invoice
+            # period dates the bill. The last date belongs to the check.
+            check_time_start = date.end() + bill.end()
         if after.startswith("'s") or re.search(r"\bfor\s+(?:the\s+)?$", before):
             periods.append(date[0])
-        else:
+        elif check_time_start is None or clause[check_time_start:date.start()].strip(" ,"):
             events.append(date[0])
     return any(_billing_time_before(outcome, when) for when in events or periods)
+
+
+_CARD = r"(?:(?:new|replacement) )?(?:(?:credit|debit) )?card"
+_BILLING_TARGET = rf"(?:my|the) (?:{_CARD}|(?:bank )?account)"
+_CHARGE_VERB = r"(?:charged|billed)"
+_REPEATED_CHARGE = (
+    rf"(?:i(?: was| got| have been|'ve been) {_CHARGE_VERB}|"
+    rf"{_BILLING_TARGET} (?:was|got|has been) {_CHARGE_VERB}|"
+    rf"you {_CHARGE_VERB} (?:me|{_BILLING_TARGET})) (?:twice|again)"
+)
+_FAILED_PAYMENT = r"my payment (?:has )?failed"
+_NOT_ARRIVED = r"(?:(?:has not|hasn't)(?: yet)?|never) arrived"
+_MISSING_RECEIPT = (
+    r"i(?: never (?:got|received)| (?:did not|didn't) (?:get|receive)|"
+    r"(?:(?: have not| haven't|'ve not)(?: yet)?| had not| hadn't) (?:got|gotten|received))"
+)
+
+
+# Match whole reports before individual nouns so "refund delivery" is
+# one subject, and the pronoun in a later report follows the last subject.
+_REFUND_SUBJECT = r"refund(?:'s)?(?:[ -](?:delivery|shipment|package|parcel))?"
+# A plan name can separate "for my" from "package" without introducing a shipment.
+_PLAN_NAME = r"(?:(?:premium )?(?:family|duo|student|individual|subscription)|premium)"
+_PLAN_PACKAGE = rf"{_PLAN_NAME} package"
+_REFUND_EVENT = re.compile(
+    r"\b(?:"
+    rf"(?P<missing>(?:(?:my|the) {_REFUND_SUBJECT}|it) (?:(?:is|was) (?:still )?missing|"
+    rf"(?:{_NOT_ARRIVED}|(?:had not|hadn't) arrived))|"
+    rf"{_MISSING_RECEIPT} (?:it|(?:my|the) {_REFUND_SUBJECT}))|"
+    rf"(?P<incident>{_REPEATED_CHARGE}|{_FAILED_PAYMENT})|"
+    r"(?P<recurrence>it (?:happened|failed) again)|"
+    rf"(?P<refund>{_REFUND_SUBJECT})|"
+    rf"(?P<item>(?:upgraded?|upgrading|started|subscribed to) (?:to )?"
+    rf"(?:(?:my|the|an|a) )?(?:spotify )?{_PLAN_PACKAGE}|"
+    rf"(?:for|on) (?:(?:my|the|an|a) )?(?:{_PLAN_PACKAGE}|"
+    r"order(?: delivery)?|delivery|package|parcel|shipment))|"
+    r"(?P<other>package|parcel|shipment|delivery|(?:my|the|an) order|"
+    rf"(?:ordered|requested|asked for|applied for) (?:a|my|the) {_CARD}|"
+    r"card (?:was |has been )?(?:shipped|mailed|sent|dispatched))"
+    r")\b"
+)
+
+
+def _billing_outcome_predates_incident(
+    text: str,
+    time_label: str,
+    outcome: str,
+    *,
+    reported: str | None,
+    refund: bool = False,
+    receipt: bool = False,
+) -> bool:
+    """Compare the receipt with the original report and subsequent missing reports."""
+    # The caller sliced off the report itself. Restore its leading date to
+    # the first clause so an invoice period cannot override the event date.
+    if reported:
+        text = f"{reported} {text}"
+    text = re.sub(rf"[ap]\.m\.(?=\s+{time_label}\b)", " ", text)
+    # Keep "I checked today's invoice" attached to the incident so the
+    # invoice can supply a missing date. A plain bank check stands alone.
+    period_check = rf"i (?:checked|noticed|saw|reviewed)\s+{time_label}{_BILLING_PERIOD_SUFFIX}"
+    # "When I paid" dates the charge. "Before I paid" describes a later action.
+    # Require a billing target, not a prefix of "account settings" or
+    # "package manager". Bare Spotify is a service for signup, but "upgraded
+    # Spotify" and "started Spotify" can just describe the app.
+    # A complete plan noun can have intervening details before its date.
+    # Only ambiguous standalone labels like "family" need a boundary
+    # that rules out unrelated objects such as "my family computer".
+    label_end = rf"(?=$|[,.;!?]| (?:{time_label}|again|online|with|using|on|to|via|through|in|at|for|from)\b)"
+    plan_noun = r"(?:plan|membership|subscription|account|package)"
+    # Distinguish the object ("plan privacy settings") from the place
+    # where the change happened ("upgraded my plan in settings").
+    nonbilling_object = (
+        r"(?:'s)?(?: (?!(?:in|at|on|from|through|via|using|by|and|but|with|when|after|before|while)\b)[a-z-]+)*"
+        r" (?:settings?|cancellations?|deletions?|managers?|recovery)\b"
+    )
+    plan = (
+        r"(?:(?:my|the|a|an) )?(?:(?:monthly|annual|yearly|paid) )?"
+        r"(?:spotify account|(?:spotify )?(?:plan|membership|subscription|"
+        rf"{_PLAN_NAME} {plan_noun}|{_PLAN_NAME}{label_end}))"
+        rf"(?!{nonbilling_object})"
+    )
+    attempt = r"(?:tried to|was trying to|attempted to)"
+    signup = rf"(?:subscribed|signed up|{attempt} (?:subscribe|sign up)|was (?:subscribing|signing up))"
+    upgrade = rf"(?:upgraded|{attempt} upgrade|was upgrading)"
+    subscription_detail = (
+        rf"(?:(?:to|for|from) )?{plan}|{time_label}|again|"
+        r"(?:with|using) (?:paypal|(?:my |a )?(?:credit |debit )?card)"
+    )
+    # "Started a family" and "started a duo" need an explicit plan noun.
+    started = rf"started (?!(?:(?:my|the|a|an) )?(?:family|duo|student|individual){label_end}){plan}"
+    subscription = (
+        rf"i (?:{started}|{signup} (?:to|for) spotify{label_end}|"
+        rf"{upgrade} (?:my |the )?account to {plan}|"
+        rf"(?:{signup}|{upgrade}) (?:{subscription_detail}))"
+    )
+    transaction = (
+        r"(?:i (?:renewed|paid|made (?:a|the|my) payment|"
+        r"(?:tried to|was trying to|attempted to) (?:renew|pay)|was (?:paying|renewing))|"
+        r"(?:my|the) payment (?:went through|succeeded|was processed)|"
+        rf"{subscription}|my (?:plan|subscription|membership) renewed)\b"
+    )
+    clauses = re.split(
+        rf"[.!?;]|\b(?!(?:when|after|while)\s+{transaction})(?:and|but|after|before|when|while|then)\s+"
+        rf"(?!{period_check})(?=(?:{time_label}\s+)?(?:i|my|the|it|you|checking|calling)\b)|"
+        rf"\b(?!{period_check})(?=i (?:checked|called|looked)\b)",
+        text,
+    )
+    refers_to_refund = refund or receipt
+    # A receipt can clarify a missing pronoun, but a repeated transaction
+    # still refers to its own subject, even across a sentence boundary.
+    subject = "refund" if refund else "transaction"
+    for index, clause in enumerate(clauses):
+        # Keep dates with the event they qualify. A date after a charge
+        # remains its date unless punctuation introduces a new report.
+        start = 0
+        active = index == 0
+        qualifier_start = 0
+        refund_report = active and refund
+        for event in _REFUND_EVENT.finditer(clause):
+            if event["item"] and (active or refund_report):
+                # Billing details can precede "for my order today". Only
+                # detach the date if a separate action governs the order.
+                prefix = clause[qualifier_start:event.start()].strip()
+                if not re.search(
+                    r"\b(?:(?:wait|check|look|call|ask|follow|search)(?:ed|ing)?|[ie]nquir(?:e|ed|ing))"
+                    r"(?: up)?(?: again)?$",
+                    prefix,
+                ):
+                    if not refund_report:
+                        refers_to_refund = False
+                    continue
+            if event["other"] or event["item"]:
+                subject = "other"
+                refers_to_refund = False
+                refund_report = False
+            elif event["incident"]:
+                subject = "transaction"
+            elif event["refund"] or "refund" in event[0]:
+                subject = "refund"
+                refers_to_refund = True
+                refund_report = True
+                qualifier_start = event.end()
+            if event["missing"] or event["incident"] or event["recurrence"]:
+                if event["recurrence"]:
+                    linked = subject != "other"
+                else:
+                    linked = bool(event["incident"] or refers_to_refund)
+                    if event["missing"] and linked:
+                        subject = "refund"
+                prefix = clause[start:event.start()]
+                # In "invoice, today, it was missing" the first comma
+                # separates the check from the dated report.
+                boundary = prefix.rstrip().removesuffix(",").rfind(",")
+                previous = prefix[:boundary] if boundary >= 0 else prefix
+                if active and _outcome_predates_clause(previous, time_label, outcome):
+                    return True
+                if boundary >= 0:
+                    start += boundary + 1
+                elif active:
+                    start = event.start()
+                active = linked
+                qualifier_start = event.end()
+                refund_report = linked and subject == "refund"
+            else:
+                if active and _outcome_predates_clause(clause[start:event.start()], time_label, outcome):
+                    return True
+                start = event.end()
+                active = False
+        if active and _outcome_predates_clause(clause[start:], time_label, outcome):
+            return True
+    return False
 
 
 def rule_based_intent(text: str) -> tuple[str, bool]:
@@ -228,35 +411,47 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
     t = _fold_apostrophes(str(text if text is not None else "")).lower()
     original = str(text if text is not None else "")
 
+    # A wrapped question or receipt confirmation is still one billing phrase.
+    gratitude_text = " ".join(t.split())
     # Resolved / gratitude — even if the tweet casually mentions past hacking.
-    if re.search(
+    gratitude = re.compile(
         r"^(thanks|thank you|done thanks|sure! will do)|"
         r"thanks (mate|spotify|for (helping|now|replying))|"
         r"(that )?seems to have worked,? thanks|"
         r"you('re| are) (a )?lifesaver|all good now",
-        t.strip(),
-    ):
-        t = t.strip()
-        # A polite opening can precede a new charge or a direct refund request.
+    )
+    if gratitude.search(gratitude_text):
+        # Treat a greeting without a comma as a clause boundary for both
+        # the first report and any resolution before a historical report.
+        billing_text = re.sub(r"^(thanks|thank you)(?:\s*[-–—]\s*|\s+)", r"\1, ", gratitude_text)
         # Keep question marks in the preceding text when checking for resolution.
+        refund_status = (
+            rf"(?:where(?: is|'s) my {_REFUND_SUBJECT}|"
+            rf"{_MISSING_RECEIPT} (?:my|the) {_REFUND_SUBJECT}|"
+            rf"my {_REFUND_SUBJECT} {_NOT_ARRIVED})"
+        )
         followups = list(re.finditer(
-            r"(?:^|[.!,;:]|(?<=\?)|\bbut\b|\bhowever\b)\s*"
-            r"(?:(?P<incident>(?:i(?: was| got| have been|'ve been) charged|you charged me) (?:twice|again)|"
-            r"(?P<failed_payment>my payment (?:has )?failed))|"
+            r"(?:^|[.!,;:]|(?<=\?)|\bbut\b|\bhowever\b|"
+            rf"\b(?:then|and|after|before|when|while)(?=\s+{_BILLING_TIME}\b))\s*"
+            rf"(?:(?P<reported>{_BILLING_TIME}),?\s+)?"
+            rf"(?:(?P<incident>{_REPEATED_CHARGE}|(?P<failed_payment>{_FAILED_PAYMENT}))|"
+            rf"(?P<refund_status>(?:(?:thanks|thank you)\s+)?{refund_status})|"
             r"(?:can|could|how do) i (?:please )?(?:get|request) (?:a |my )?(?:full )?refund)\b",
-            t,
+            billing_text,
         ))
         if followups:
+            # Match offsets and outcome slices must use the same text.
+            t = billing_text
             last = followups[-1]
             # Only a closing confirmation describes the final incident. A
             # comma or full stop can introduce another billing complaint.
             boundary = r"(?:^|[,.!;:]|(?<=\?)|\bbut\b|\band\b)\s*"
-            general = r"(?:it is |it's |it was |it has been |it's been |now )?(?:all good|resolved|fixed|sorted)(?: now)?"
-            past_time = (
-                r"(?:yesterday(?: morning| afternoon| evening| night)?|"
-                r"earlier(?: today| this morning| this week)?|last week)"
+            general = (
+                r"(?:(?:now )?(?:it is |it's )|it was |it has been |it's been |now )?"
+                r"(?:all good|resolved|fixed|sorted)(?: now)?"
             )
-            time_label = rf"(?:{past_time}|today|this morning|just now)"
+            past_time = _PAST_TIME
+            time_label = _BILLING_TIME
             qualifier = rf"(?:\s+(?P<when>{time_label}|for me))?"
             # Consume only known closers. Free text after a thank-you may be
             # a new charge or refund request, even in the same sentence.
@@ -266,41 +461,175 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 r"(?: so much| very much| again)?(?: for (?:your |the )?help)?)?"
                 r"[.!]*$"
             )
-            outcome = (
+            arrived = r" (?:has )?(?:now |just )?arrived"
+            received = (
+                r"i(?: have|'ve)? (?:just |now |finally )?"
+                r"(?:got|gotten|received) (?:my|the|a) refund"
+            )
+            payment_success = r"(?P<payment_success>(?:then )?(?:it |my payment )?(?:went through|succeeded)(?: on retry)?)"
+            receipt_prefix = rf"(?:\s+(?:yet|{time_label}))?[.,!?;:]*\s*(?:but |and )?"
+            outcome = re.compile(
                 boundary
-                + rf"(?:{general}|"
-                r"(?P<payment_success>(?:then )?(?:it |my payment )?(?:went through|succeeded)(?: on retry)?)|"
-                r"(?:i )?(?:received|got) (?:a |my |the )?refund|"
-                r"(?:it was|it has been|it's been|i was|i have been|i've been) refunded(?: in full)?|"
-                r"i (?:fixed|resolved) it)"
+                + rf"(?:(?P<general>{general}|i (?:fixed|resolved) it)|"
+                rf"{payment_success}|"
+                rf"(?P<receipt>(?:my refund{arrived}|{received})(?: now)?|"
+                r"(?:i )?(?:received|got) (?:a |my |the )?refund)|"
+                r"(?:it was|it has been|it's been|i was|i have been|i've been) refunded(?: in full)?)"
                 + qualifier + closing
             )
-            # A previous refund or successful payment is a separate transaction.
-            # Only an adjacent general confirmation can qualify a dated incident.
-            tail = t[last.end():]
-            resolved = re.search(outcome, tail)
-            # A successful payment does not reverse a charge or issue a refund.
-            if resolved and resolved["payment_success"] and not last["failed_payment"]:
-                # Check for a separate refund or fix immediately before the
-                # successful payment, retaining its own date for comparison.
-                before_payment = tail[:resolved.start()].rstrip(" ,;:")
-                resolved = re.search(outcome, before_payment)
-                if not resolved or resolved["payment_success"]:
+
+            def preceding_outcome(message: str, match: re.Match, *, payment: bool) -> re.Match | None:
+                # Only walk consecutive confirmations. An unanswered question
+                # or intervening complaint breaks the chain.
+                while match.start():
+                    stop = match.start()
+                    while stop and message[stop - 1] in " ,;:":
+                        stop -= 1
+                    preceding = outcome.search(message, 0, stop)
+                    if not preceding or bool(preceding["payment_success"]) == payment:
+                        return preceding
+                    match = preceding
+                return None
+
+            def closing_outcome(
+                incident: re.Match, message: str, match: re.Match | None
+            ) -> re.Match | None:
+                if match and match["payment_success"] and not incident["failed_payment"]:
+                    preceding = preceding_outcome(message, match, payment=False)
+                    message = message[:match.start()].rstrip(" ,;:")
+                    match = preceding
+                if not match and incident["refund_status"] and re.search(
+                    r"\bi (?:had not|hadn't|did not|didn't) (?:get|receive|received|gotten) ",
+                    incident["refund_status"],
+                ):
+                    match = re.fullmatch(rf"\s+until (?P<when>{time_label})" + closing, message)
+                if not match and incident["refund_status"]:
+                    # Without a sentence boundary, only accept a receipt
+                    # immediately after the question. "It" may refer to another item.
+                    receipt = (
+                        rf"(?:i (?:just )?(?:got|received) it|(?:it|my refund){arrived}|{received})"
+                        r"(?: now)?" + qualifier + closing
+                    )
+                    prefix = re.match(receipt_prefix, message)
+                    match = re.compile(receipt).match(message, prefix.end())
+                if not match and incident["incident"]:
+                    # An adjacent confirmation can precede a historical report,
+                    # even when a different transaction follows it.
+                    description = f" {incident['reported']}{message}" if incident["reported"] else message
+                    historical = re.fullmatch(rf"\s+({past_time})" + closing, description)
+                    if historical:
+                        prefix = t[:incident.start()].rstrip(" ,;")
+                        confirmation = re.search(boundary + rf"(?P<general>{general})" + qualifier + closing, prefix)
+                        if confirmation and (
+                            confirmation["when"] in (None, "for me")
+                            or _billing_time_before(historical[1], confirmation["when"])
+                        ):
+                            return confirmation
+                if match and match["when"] and _billing_outcome_predates_incident(
+                    message[:match.start()], time_label, match["when"], reported=incident["reported"],
+                    refund=bool(incident["refund_status"]), receipt=bool(match.groupdict().get("receipt")),
+                ):
+                    return None
+                return match
+
+            def retry_date(retry: re.Match, settlement: re.Match) -> str | None:
+                # An undated retry inherits the accompanying resolution date,
+                # never a date from a separate report later in the message.
+                return retry["when"] if retry["when"] not in (None, "for me") else settlement["when"]
+
+            def newer(candidate: str | None, current: str | None) -> bool:
+                # Prefer the later statement unless the dates prove otherwise.
+                return bool(candidate and current and _billing_time_before(current, candidate))
+
+            # Visit reports backwards so only subsequent outcomes can settle
+            # an earlier report. A retry takes precedence over a fallback date.
+            end = len(t)
+            charge_resolution = None
+            general_resolution = None
+            payment_date = None
+            has_retry = False
+            # A completed check between reports does not change the outcome.
+            # Keep questions, new complaints and the final report intact.
+            observation = re.compile(
+                r"(?:[.!;] i (?:(?:checked|reviewed) (?:my|the) "
+                r"(?:bank(?: account| statement)?|(?:credit |debit )?card(?: statement)?|statement|invoice|bill)"
+                rf"|called (?:support|(?:my|the) bank))(?: {time_label})?)+[.!]*$"
+            )
+            for previous in reversed(followups):
+                prior_tail = t[previous.end():end].rstrip()
+                end = previous.start()
+                if previous is not last:
+                    prior_tail = observation.sub("", prior_tail)
+                ending = outcome.search(prior_tail)
+                # A confirmation and retry may appear in either order. Check the
+                # failure against the retry and the charge against the receipt.
+                retry = ending if ending and ending["payment_success"] else None
+                if ending and not retry:
+                    retry = preceding_outcome(prior_tail, ending, payment=True)
+                elif not ending and previous["refund_status"]:
+                    # A short receipt ("it arrived") needs the refund question
+                    # as context. Allow one intervening retry, never free text.
+                    prefix = re.match(receipt_prefix, prior_tail)
+                    retry = re.compile(payment_success + qualifier + r"(?=[,.!;:]|\s+(?:and|but) )").match(
+                        prior_tail, prefix.end()
+                    )
+                    if retry:
+                        prior_tail = prior_tail[:retry.start()].rstrip() + prior_tail[retry.end():]
+                relevant = retry if previous["failed_payment"] and retry else ending
+                settled = closing_outcome(previous, prior_tail, relevant)
+                # An old retry cannot settle a newer failure. A subsequent
+                # confirmation for this failure can, even if a refund cannot.
+                if not settled and previous["failed_payment"] and retry and ending and ending["general"]:
+                    # Only the confirmation settled this report. The stale
+                    # retry must not outrank other dated confirmations.
+                    retry = None
+                    settled = closing_outcome(previous, prior_tail, ending)
+                if previous is last:
+                    if not settled:
+                        return "billing_charge", True
+                    payment_date = settled["when"]
+                if settled:
+                    # Reports need not be in chronological order. Keep the
+                    # newest comparable date within each kind of outcome.
+                    receipt = settled
+                    if retry:
+                        date = retry_date(retry, settled)
+                        if not has_retry or newer(date, payment_date):
+                            payment_date = date
+                        has_retry = True
+                        if previous["failed_payment"]:
+                            receipt = (
+                                preceding_outcome(prior_tail, retry, payment=False)
+                                if retry is ending else ending
+                            )
+                    if receipt:
+                        date = receipt["when"]
+                        # Compare confirmations only with other confirmations.
+                        # A refund may be newer but applies to a different event.
+                        if receipt.groupdict().get("general") and (
+                            not general_resolution or newer(date, general_resolution["when"])
+                        ):
+                            general_resolution = receipt
+                        if not charge_resolution or newer(date, charge_resolution["when"]):
+                            charge_resolution = receipt
+                    continue
+                if previous["failed_payment"]:
+                    when = general_resolution["when"] if general_resolution and not has_retry else payment_date
+                elif charge_resolution:
+                    when = charge_resolution["when"]
+                else:
                     return "billing_charge", True
-            if resolved and resolved["when"]:
-                if _billing_outcome_predates_incident(tail[:resolved.start()], time_label, resolved["when"]):
+                if not when:
+                    continue
+                if _billing_outcome_predates_incident(
+                    prior_tail, time_label, when, reported=previous["reported"],
+                    refund=bool(previous["refund_status"]),
+                ):
                     return "billing_charge", True
-            if not resolved and last.group("incident"):
-                historical = re.fullmatch(rf"\s+({past_time})" + closing, tail)
-                if historical:
-                    prefix = t[:last.start()].rstrip(" ,;")
-                    resolved = re.search(boundary + general + qualifier + closing, prefix)
-                    if resolved and resolved["when"] not in (None, "for me"):
-                        if not _billing_time_before(historical[1], resolved["when"]):
-                            return "billing_charge", True
-            if not resolved:
-                return "billing_charge", True
-        if not re.search(r"\bstill\b|please help|can't|cannot|need (help|to)", t):
+        # Without a billing follow-up, preserve the original gratitude check.
+        if (followups or gratitude.search(t.strip())) and not re.search(
+            r"\bstill\b|please help|can't|cannot|need (help|to)", t
+        ):
             return "other", False
 
     billing_signal = bool(
