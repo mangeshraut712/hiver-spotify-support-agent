@@ -448,3 +448,15 @@ def test_refund_must_cover_the_latest_linked_billing_event():
         "Thanks, I was charged twice for today's invoice yesterday. I got a refund yesterday.",
     ):
         assert rule_based_intent(text) == ("other", False), text
+
+
+def test_check_and_notice_dates_do_not_redate_a_resolved_incident():
+    for text in (
+        "Thanks, my payment failed yesterday and I checked today. It went through yesterday.",
+        "Thanks, I was charged twice last week but only noticed today. I got a refund yesterday.",
+        "Thanks, my payment failed yesterday according to today's notice. It succeeded yesterday.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+    text = "Thanks, my payment failed again today and I checked today. It went through yesterday."
+    assert rule_based_intent(text) == ("billing_charge", True)
