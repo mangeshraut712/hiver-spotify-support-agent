@@ -993,6 +993,9 @@ def test_payment_actions_and_subscription_packages_date_the_incident():
     for report, result in (("I was charged twice", "I got my refund"), ("my payment failed", "It went through")):
         for detail in (
             "when I paid", "when I tried to pay", "while I was trying to pay",
+            "when I subscribed", "when I upgraded", "after I subscribed to Spotify Premium",
+            "when I upgraded my plan to Premium", "while I was subscribing",
+            "when I tried to upgrade", "after I signed up for Premium", "when I started my subscription",
             "after I made a payment", "for my Premium package", "on the family package",
             "for my subscription package", "when I paid for my Premium Family package",
         ):
@@ -1006,6 +1009,8 @@ def test_unrelated_payment_or_delivery_does_not_redate_an_older_charge():
     for detail in (
         "before I paid", "and I tried to pay", "while I waited for my package",
         "and my package shipped", "when I checked on my family package",
+        "before I subscribed", "and I upgraded", "when I upgraded my phone",
+        "when I subscribed to a newsletter", "when I signed up for yoga",
     ):
         text = f"Thanks, I was charged twice last week {detail} today. I got my refund yesterday."
         assert rule_based_intent(text) == ("other", False), text

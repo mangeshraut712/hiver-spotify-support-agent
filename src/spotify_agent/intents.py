@@ -254,7 +254,8 @@ _MISSING_RECEIPT = (
 # one subject, and the pronoun in a later report follows the last subject.
 _REFUND_SUBJECT = r"refund(?:'s)?(?:[ -](?:delivery|shipment|package|parcel))?"
 # A plan name can separate "for my" from "package" without introducing a shipment.
-_PLAN_PACKAGE = r"(?:(?:premium )?(?:family|duo|student|individual|subscription)|premium) package"
+_PLAN_NAME = r"(?:(?:premium )?(?:family|duo|student|individual|subscription)|premium)"
+_PLAN_PACKAGE = rf"{_PLAN_NAME} package"
 _REFUND_EVENT = re.compile(
     r"\b(?:"
     rf"(?P<missing>(?:(?:my|the) {_REFUND_SUBJECT}|it) (?:(?:is|was) (?:still )?missing|"
@@ -291,10 +292,20 @@ def _billing_outcome_predates_incident(
     # invoice can supply a missing date. A plain bank check stands alone.
     period_check = rf"i (?:checked|noticed|saw|reviewed)\s+{time_label}{_BILLING_PERIOD_SUFFIX}"
     # "When I paid" dates the charge. "Before I paid" describes a later action.
+    # Only link a subscription action to its own date. "I upgraded my
+    # phone today" and "I subscribed to a newsletter today" are unrelated.
+    subscription = (
+        r"i (?:subscribed|upgraded|signed up|started (?:my |a )?subscription|"
+        r"(?:tried to|was trying to|attempted to) (?:subscribe|upgrade|sign up)|"
+        r"was (?:subscribing|upgrading|signing up))"
+        r"(?: (?:my |the )?(?:plan|membership|subscription|account))?"
+        rf"(?: (?:to|for) (?:a |the |my )?(?:spotify )?{_PLAN_NAME}(?: plan| subscription| package)?)?"
+        rf"(?= {time_label}\b)"
+    )
     transaction = (
         r"(?:i (?:renewed|paid|made (?:a|the|my) payment|"
         r"(?:tried to|was trying to|attempted to) (?:renew|pay)|was (?:paying|renewing))|"
-        r"my (?:plan|subscription|membership) renewed)\b"
+        rf"{subscription}|my (?:plan|subscription|membership) renewed)\b"
     )
     clauses = re.split(
         rf"[.!?;]|\b(?!(?:when|after|while)\s+{transaction})(?:and|but|after|before|when|while|then)\s+"
