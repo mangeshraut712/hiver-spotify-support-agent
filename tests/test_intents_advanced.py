@@ -987,3 +987,25 @@ def test_undated_retry_uses_the_same_context_before_a_historical_charge():
         assert rule_based_intent(text + historical) == ("billing_charge", True)
         current = text.replace("arrived yesterday", "arrived today")
         assert rule_based_intent(current + historical.replace("today", "last week")) == ("other", False)
+
+
+def test_payment_actions_and_subscription_packages_date_the_incident():
+    for report, result in (("I was charged twice", "I got my refund"), ("my payment failed", "It went through")):
+        for detail in (
+            "when I paid", "when I tried to pay", "while I was trying to pay",
+            "after I made a payment", "for my Premium package", "on the family package",
+            "for my subscription package", "when I paid for my Premium Family package",
+        ):
+            text = f"Thanks, {report} {detail} today. {result} yesterday."
+            assert rule_based_intent(text) == ("billing_charge", True), text
+            assert rule_based_intent(text.replace("today", "last week")) == ("other", False), text
+            assert rule_based_intent(text.replace("yesterday", "today")) == ("other", False), text
+
+
+def test_unrelated_payment_or_delivery_does_not_redate_an_older_charge():
+    for detail in (
+        "before I paid", "and I tried to pay", "while I waited for my package",
+        "and my package shipped", "when I checked on my family package",
+    ):
+        text = f"Thanks, I was charged twice last week {detail} today. I got my refund yesterday."
+        assert rule_based_intent(text) == ("other", False), text

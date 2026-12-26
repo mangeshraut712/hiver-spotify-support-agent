@@ -23,7 +23,7 @@ Screenshots are from a real local run on 21 September 2026. Compose-mode used th
 
 Compare a playback question with a billing dispute. Try “Thanks! Where is my refund?” and “Thanks for the refund” to compare an open billing issue with a resolved one. Evaluation labels are automated, so treat the scores as exploratory.
 
-Line breaks and extra spaces within a polite refund question or receipt confirmation do not change its routing. When a report gives both an incident date and an invoice period, the agent compares the refund date with the incident date. A successful payment retry and a refund receipt can settle different reports in the same message.
+In “I was charged twice when I paid today” or “I was charged twice for my Premium package today,” yesterday’s refund leaves the complaint open. An explicit charge date takes precedence over the invoice period. The agent tracks successful payment retries separately from refund receipts and tolerates extra whitespace in polite follow-ups.
 
 [Intent definitions](src/spotify_agent/intents.py) · [Decision log](DECISION_LOG.md) · [Readiness notes](READINESS.md)
 

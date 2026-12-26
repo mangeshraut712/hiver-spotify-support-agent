@@ -252,6 +252,8 @@ _MISSING_RECEIPT = (
 # Match whole reports before individual nouns so "refund delivery" is
 # one subject, and the pronoun in a later report follows the last subject.
 _REFUND_SUBJECT = r"refund(?:'s)?(?:[ -](?:delivery|shipment|package|parcel))?"
+# A plan name can separate "for my" from "package" without introducing a shipment.
+_PLAN_PACKAGE = r"(?:(?:premium )?(?:family|duo|student|individual|subscription)|premium) package"
 _REFUND_EVENT = re.compile(
     r"\b(?:"
     rf"(?P<missing>(?:(?:my|the) {_REFUND_SUBJECT}|it) (?:(?:is|was) (?:still )?missing|"
@@ -260,7 +262,8 @@ _REFUND_EVENT = re.compile(
     rf"(?P<incident>{_REPEATED_CHARGE}|{_FAILED_PAYMENT})|"
     r"(?P<recurrence>it (?:happened|failed) again)|"
     rf"(?P<refund>{_REFUND_SUBJECT})|"
-    r"(?P<item>(?:for|on) (?:(?:my|the|an|a) )?(?:order(?: delivery)?|delivery|package|parcel|shipment))|"
+    rf"(?P<item>(?:for|on) (?:(?:my|the|an|a) )?(?:{_PLAN_PACKAGE}|"
+    r"order(?: delivery)?|delivery|package|parcel|shipment))|"
     r"(?P<other>package|parcel|shipment|delivery|(?:my|the|an) order|"
     rf"(?:ordered|requested|asked for|applied for) (?:a|my|the) {_CARD}|"
     r"card (?:was |has been )?(?:shipped|mailed|sent|dispatched))"
@@ -286,10 +289,14 @@ def _billing_outcome_predates_incident(
     # Keep "I checked today's invoice" attached to the incident so the
     # invoice can supply a missing date. A plain bank check stands alone.
     period_check = rf"i (?:checked|noticed|saw|reviewed)\s+{time_label}{_BILLING_PERIOD_SUFFIX}"
-    # A renewal after the incident ("before I renewed") cannot date it.
-    renewal = r"(?:i (?:renewed|tried to renew)|my (?:plan|subscription|membership) renewed)\b"
+    # "When I paid" dates the charge. "Before I paid" describes a later action.
+    transaction = (
+        r"(?:i (?:renewed|paid|made (?:a|the|my) payment|"
+        r"(?:tried to|was trying to|attempted to) (?:renew|pay)|was (?:paying|renewing))|"
+        r"my (?:plan|subscription|membership) renewed)\b"
+    )
     clauses = re.split(
-        rf"[.!?;]|\b(?!(?:when|after|while)\s+{renewal})(?:and|but|after|before|when|while|then)\s+"
+        rf"[.!?;]|\b(?!(?:when|after|while)\s+{transaction})(?:and|but|after|before|when|while|then)\s+"
         rf"(?!{period_check})(?=(?:{time_label}\s+)?(?:i|my|the|it|you|checking|calling)\b)|"
         rf"\b(?!{period_check})(?=i (?:checked|called|looked)\b)",
         text,
