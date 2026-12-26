@@ -433,6 +433,15 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
 
             tail = t[last.end():]
             resolved = closing_outcome(last, tail)
+            if not resolved and last.group("incident"):
+                description = f" {last['reported']}{tail}" if last["reported"] else tail
+                historical = re.fullmatch(rf"\s+({past_time})" + closing, description)
+                if historical:
+                    prefix = t[:last.start()].rstrip(" ,;")
+                    resolved = re.search(boundary + general + qualifier + closing, prefix)
+                    if resolved and resolved["when"] not in (None, "for me"):
+                        if not _billing_time_before(historical[1], resolved["when"]):
+                            return "billing_charge", True
             if resolved and len(followups) > 1:
                 # A receipt and a successful retry can close different reports.
                 # Compare each report with its own outcome, skipping settled
@@ -440,13 +449,19 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 terminal = re.search(outcome, tail)
                 # Only a dated retry establishes a different chronology.
                 retry_date = terminal["when"] if terminal and terminal["payment_success"] else None
+                charge_date = resolved["when"]
                 end = last.start()
                 for previous in reversed(followups[:-1]):
                     prior_tail = t[previous.end():end].rstrip()
                     end = previous.start()
-                    if closing_outcome(previous, prior_tail):
+                    settled = closing_outcome(previous, prior_tail)
+                    if settled:
+                        # A refund follow-up closes the underlying charge at
+                        # the receipt date, regardless of a later payment retry.
+                        if not previous["incident"]:
+                            charge_date = settled["when"]
                         continue
-                    when = resolved["when"]
+                    when = charge_date
                     if previous["failed_payment"] and retry_date not in (None, "for me"):
                         when = retry_date
                     if not when:
@@ -457,15 +472,6 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                         prior_tail, time_label, when, refund=bool(previous["refund_status"])
                     ):
                         return "billing_charge", True
-            if not resolved and last.group("incident"):
-                description = f" {last['reported']}{tail}" if last["reported"] else tail
-                historical = re.fullmatch(rf"\s+({past_time})" + closing, description)
-                if historical:
-                    prefix = t[:last.start()].rstrip(" ,;")
-                    resolved = re.search(boundary + general + qualifier + closing, prefix)
-                    if resolved and resolved["when"] not in (None, "for me"):
-                        if not _billing_time_before(historical[1], resolved["when"]):
-                            return "billing_charge", True
             if not resolved:
                 return "billing_charge", True
         if not re.search(r"\bstill\b|please help|can't|cannot|need (help|to)", t):
