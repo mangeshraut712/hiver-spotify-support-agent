@@ -314,3 +314,23 @@ def test_polite_or_dated_context_does_not_hide_new_billing_issues():
         "Thanks, it's fixed for me? My payment failed earlier today.",
     ):
         assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_a_stale_confirmation_cannot_clear_a_later_billing_incident():
+    for text in (
+        "Thanks, it was fixed last week. My payment failed yesterday.",
+        "Thanks, resolved yesterday morning. I was charged twice yesterday evening.",
+        "Thanks, all good earlier this week, but my payment failed earlier today.",
+        "Thanks, sorted yesterday. My payment failed earlier.",
+        "Thanks, it was fixed this morning. You charged me twice earlier today.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_newer_confirmation_or_explicit_outcome_can_resolve_a_past_incident():
+    for text in (
+        "Thanks, it's fixed this morning. My payment failed yesterday.",
+        "Thanks, sorted just now. I was charged twice earlier today.",
+        "Thanks, I was charged twice last week but received my refund yesterday.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text

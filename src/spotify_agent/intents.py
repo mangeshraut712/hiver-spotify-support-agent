@@ -232,11 +232,20 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             # A previous refund or successful payment is a separate transaction.
             # Only an adjacent general confirmation can qualify a dated incident.
             tail = t[last.end():]
-            historical = last.group("incident") and re.fullmatch(r"\s+" + past_time + closing, tail)
-            prefix = t[:last.start()].rstrip(" ,;")
-            resolved = re.search(outcome, tail) or (
-                historical and re.search(boundary + general + qualifier + closing, prefix)
-            )
+            resolved = re.search(outcome, tail)
+            if not resolved and last.group("incident"):
+                historical = re.fullmatch(rf"\s+({past_time})" + closing, tail)
+                if historical:
+                    # A dated confirmation must clearly follow the incident.
+                    # "Earlier" alone can be more recent than "this morning".
+                    prior_day = historical[1].startswith(("yesterday", "last week"))
+                    current = r"just now|for me"
+                    if prior_day:
+                        current += r"|today|this morning"
+                    prefix = t[:last.start()].rstrip(" ,;")
+                    resolved = re.search(
+                        boundary + general + rf"(?:\s+(?:{current}))?" + closing, prefix
+                    )
             if not resolved:
                 return "billing_charge", True
         if not re.search(r"\bstill\b|please help|can't|cannot|need (help|to)", t):
