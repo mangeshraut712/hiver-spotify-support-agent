@@ -466,6 +466,9 @@ def test_observation_can_refer_to_a_newer_billing_period():
     for text in (
         "Thanks, my payment failed according to today's invoice. It succeeded yesterday.",
         "Thanks, I was charged twice and checked today’s renewal. I got my refund yesterday.",
+        "Thanks, I was charged twice and I checked today's invoice. I got my refund yesterday.",
+        "Thanks, I was charged twice but I noticed this morning’s payment. My refund arrived yesterday.",
+        "Thanks, I never got my refund and I saw today's bill. My refund arrived yesterday.",
         "Thanks, I was charged twice and saw this morning's charge. I got a refund last week.",
     ):
         assert rule_based_intent(text) == ("billing_charge", True), text
@@ -473,6 +476,9 @@ def test_observation_can_refer_to_a_newer_billing_period():
     for text in (
         "Thanks, my payment failed according to today's notice. It succeeded yesterday.",
         "Thanks, my payment failed according to yesterday's invoice. It succeeded today.",
+        "Thanks, I was charged twice yesterday and I checked today's invoice. I got my refund yesterday.",
+        "Thanks, I was charged twice and I checked today's notice. I got my refund yesterday.",
+        "Thanks, I was charged twice and I checked my bank today. I got my refund yesterday.",
     ):
         assert rule_based_intent(text) == ("other", False), text
 

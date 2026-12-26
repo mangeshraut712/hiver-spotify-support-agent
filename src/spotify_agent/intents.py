@@ -197,6 +197,9 @@ def _billing_time_before(first: str, second: str) -> bool:
     }
 
 
+_BILLING_PERIOD_SUFFIX = r"'s\s+(?:invoice|renewal|charge|bill|payment|transaction)s?\b"
+
+
 def _outcome_predates_clause(text: str, time_label: str, outcome: str) -> bool:
     """Compare linked incidents, using the billing period only if no event date is given."""
     # Keep "yesterday, and again today" together, but stop at "I checked today".
@@ -211,9 +214,7 @@ def _outcome_predates_clause(text: str, time_label: str, outcome: str) -> bool:
         before, after = clause[:date.start()], clause[date.end():]
         # In "checked today's invoice" the date describes the bill. In
         # "checked today" or "today's notice" it only dates the observation.
-        if observation.search(before) and not re.match(
-            r"'s\s+(?:invoice|renewal|charge|bill|payment|transaction)s?\b", after
-        ):
+        if observation.search(before) and not re.match(_BILLING_PERIOD_SUFFIX, after):
             continue
         if after.startswith("'s") or re.search(r"\bfor\s+(?:the\s+)?$", before):
             periods.append(date[0])
@@ -253,12 +254,13 @@ def _billing_outcome_predates_incident(
     text = re.sub(rf"[ap]\.m\.(?=\s+{time_label}\b)", " ", text)
     if not refund:
         return _outcome_predates_clause(text, time_label, outcome)
-    # A bank check has its own date. Keep the original report and later
-    # billing events separate so an observation cannot date either one.
+    # Keep "I checked today's invoice" attached to the incident so the
+    # invoice can supply a missing date. A plain bank check stands alone.
+    period_check = rf"i (?:checked|noticed|saw|reviewed)\s+{time_label}{_BILLING_PERIOD_SUFFIX}"
     clauses = re.split(
         r"[.!?;]|\b(?:and|but|after|before|when|while|then)\s+"
-        rf"(?=(?:{time_label}\s+)?(?:i|my|the|it|you|checking|calling)\b)|"
-        r"\b(?=i (?:checked|called|looked)\b)",
+        rf"(?!{period_check})(?=(?:{time_label}\s+)?(?:i|my|the|it|you|checking|calling)\b)|"
+        rf"\b(?!{period_check})(?=i (?:checked|called|looked)\b)",
         text,
     )
     refers_to_refund = True
