@@ -765,7 +765,10 @@ def test_a_historical_payment_retry_does_not_clear_a_newer_charge():
 
 def test_renewal_times_date_the_transaction():
     for report, result in (("I was charged twice", "I got my refund"), ("my payment failed", "It went through")):
-        for timing in ("when I renewed", "when my subscription renewed", "when I renewed my plan"):
+        for timing in (
+            "when I renewed", "when my subscription renewed", "when I renewed my plan",
+            "after I renewed", "after my subscription renewed", "while I tried to renew",
+        ):
             text = f"Thanks, {report} {timing} today. {result} yesterday."
             assert rule_based_intent(text) == ("billing_charge", True), text
             assert rule_based_intent(text.replace("today", "last week")) == ("other", False), text
@@ -906,3 +909,13 @@ def test_a_preceding_confirmation_can_close_an_earlier_historical_report():
         assert rule_based_intent(text) == ("other", False), text
         assert rule_based_intent(text.replace("fixed today", "fixed last week")) == ("billing_charge", True)
         assert rule_based_intent(text.replace("twice last week", "twice today")) == ("billing_charge", True)
+
+
+def test_a_recurrence_keeps_the_subject_of_an_order_qualifier():
+    for report in ("where is my refund?", "my refund has not arrived.", "where is my refund? I checked my refund."):
+        text = f"Thanks, {report} It happened again for my order. It was missing today. My refund arrived yesterday."
+        assert rule_based_intent(text) == ("billing_charge", True), text
+        assert rule_based_intent(text.replace("arrived yesterday", "arrived today")) == ("other", False)
+    for report in ("I was charged twice yesterday.", "where is my refund? My package was delayed."):
+        text = f"Thanks, {report} It happened again for my order. It was missing today. My refund arrived yesterday."
+        assert rule_based_intent(text) == ("other", False), text

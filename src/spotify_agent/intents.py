@@ -277,13 +277,15 @@ def _billing_outcome_predates_incident(
     period_check = rf"i (?:checked|noticed|saw|reviewed)\s+{time_label}{_BILLING_PERIOD_SUFFIX}"
     renewal = r"(?:i (?:renewed|tried to renew)|my (?:plan|subscription|membership) renewed)\b"
     clauses = re.split(
-        rf"[.!?;]|\b(?!when\s+{renewal})(?:and|but|after|before|when|while|then)\s+"
+        rf"[.!?;]|\b(?!(?:when|after|before|while)\s+{renewal})(?:and|but|after|before|when|while|then)\s+"
         rf"(?!{period_check})(?=(?:{time_label}\s+)?(?:i|my|the|it|you|checking|calling)\b)|"
         rf"\b(?!{period_check})(?=i (?:checked|called|looked)\b)",
         text,
     )
     refers_to_refund = refund or receipt
-    billing_subject = True
+    # A receipt can clarify a missing pronoun, but a repeated transaction
+    # still refers to its own subject, even across a sentence boundary.
+    subject = "refund" if refund else "transaction"
     for index, clause in enumerate(clauses):
         # Keep dates with the event they qualify. A date after a charge
         # remains its date unless punctuation introduces a new report.
@@ -305,18 +307,23 @@ def _billing_outcome_predates_incident(
                         refers_to_refund = False
                     continue
             if event["other"] or event["item"]:
-                billing_subject = False
+                subject = "other"
                 refers_to_refund = False
                 refund_report = False
             elif event["incident"]:
-                billing_subject = True
+                subject = "transaction"
             elif event["refund"] or "refund" in event[0]:
-                billing_subject = True
+                subject = "refund"
                 refers_to_refund = True
                 refund_report = True
                 qualifier_start = event.end()
             if event["missing"] or event["incident"] or event["recurrence"]:
-                linked = billing_subject if event["recurrence"] else bool(event["incident"] or refers_to_refund)
+                if event["recurrence"]:
+                    linked = subject != "other"
+                else:
+                    linked = bool(event["incident"] or refers_to_refund)
+                    if event["missing"] and linked:
+                        subject = "refund"
                 prefix = clause[start:event.start()]
                 # In "invoice, today, it was missing" the first comma
                 # separates the check from the dated report.
@@ -330,7 +337,7 @@ def _billing_outcome_predates_incident(
                     start = event.start()
                 active = linked
                 qualifier_start = event.end()
-                refund_report = bool(event["missing"] and linked)
+                refund_report = linked and subject == "refund"
             else:
                 if active and _outcome_predates_clause(clause[start:event.start()], time_label, outcome):
                     return True
