@@ -236,10 +236,11 @@ def _outcome_predates_clause(text: str, time_label: str, outcome: str) -> bool:
 
 _CARD = r"(?:(?:new|replacement) )?(?:(?:credit|debit) )?card"
 _BILLING_TARGET = rf"(?:my|the) (?:{_CARD}|(?:bank )?account)"
+_CHARGE_VERB = r"(?:charged|billed)"
 _REPEATED_CHARGE = (
-    r"(?:i(?: was| got| have been|'ve been) charged|"
-    rf"{_BILLING_TARGET} (?:was|got|has been) charged|"
-    rf"you charged (?:me|{_BILLING_TARGET})) (?:twice|again)"
+    rf"(?:i(?: was| got| have been|'ve been) {_CHARGE_VERB}|"
+    rf"{_BILLING_TARGET} (?:was|got|has been) {_CHARGE_VERB}|"
+    rf"you {_CHARGE_VERB} (?:me|{_BILLING_TARGET})) (?:twice|again)"
 )
 _FAILED_PAYMENT = r"my payment (?:has )?failed"
 _MISSING_RECEIPT = (
@@ -275,9 +276,10 @@ def _billing_outcome_predates_incident(
     # Keep "I checked today's invoice" attached to the incident so the
     # invoice can supply a missing date. A plain bank check stands alone.
     period_check = rf"i (?:checked|noticed|saw|reviewed)\s+{time_label}{_BILLING_PERIOD_SUFFIX}"
+    # A renewal after the incident ("before I renewed") cannot date it.
     renewal = r"(?:i (?:renewed|tried to renew)|my (?:plan|subscription|membership) renewed)\b"
     clauses = re.split(
-        rf"[.!?;]|\b(?!(?:when|after|before|while)\s+{renewal})(?:and|but|after|before|when|while|then)\s+"
+        rf"[.!?;]|\b(?!(?:when|after|while)\s+{renewal})(?:and|but|after|before|when|while|then)\s+"
         rf"(?!{period_check})(?=(?:{time_label}\s+)?(?:i|my|the|it|you|checking|calling)\b)|"
         rf"\b(?!{period_check})(?=i (?:checked|called|looked)\b)",
         text,

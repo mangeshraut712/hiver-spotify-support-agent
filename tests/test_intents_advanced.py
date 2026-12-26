@@ -919,3 +919,21 @@ def test_a_recurrence_keeps_the_subject_of_an_order_qualifier():
     for report in ("I was charged twice yesterday.", "where is my refund? My package was delayed."):
         text = f"Thanks, {report} It happened again for my order. It was missing today. My refund arrived yesterday."
         assert rule_based_intent(text) == ("other", False), text
+
+
+def test_a_later_renewal_does_not_redate_a_resolved_incident():
+    for report, outcome in (("I was charged twice", "I got my refund"), ("my payment failed", "It went through")):
+        for renewal in ("I renewed", "my subscription renewed", "I tried to renew"):
+            text = f"Thanks, {report} last week before {renewal} today. {outcome} yesterday."
+            assert rule_based_intent(text) == ("other", False), text
+            stale = f"Thanks, {report} yesterday before {renewal} today. {outcome} last week."
+            assert rule_based_intent(stale) == ("billing_charge", True), stale
+
+
+def test_a_later_billing_report_keeps_its_own_date():
+    for report in ("I was billed again", "you billed me twice", "my account was billed again", "I got charged again"):
+        text = f"Thanks, I was charged twice last week and {report} today. I got my refund yesterday."
+        assert rule_based_intent(text) == ("billing_charge", True), text
+        assert rule_based_intent(text.replace("refund yesterday", "refund today")) == ("other", False)
+    text = "Thanks, I was charged twice last week and I checked my bill today. I got my refund yesterday."
+    assert rule_based_intent(text) == ("other", False)
