@@ -218,7 +218,7 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
         followups = list(re.finditer(
             r"(?:^|[.!,;:]|(?<=\?)|\bbut\b|\bhowever\b)\s*"
             r"(?:(?P<incident>(?:i(?: was| got| have been|'ve been) charged|you charged me) (?:twice|again)|"
-            r"my payment (?:has )?failed)|"
+            r"(?P<failed_payment>my payment (?:has )?failed))|"
             r"(?:can|could|how do) i (?:please )?(?:get|request) (?:a |my )?(?:full )?refund)\b",
             t,
         ))
@@ -245,7 +245,7 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             outcome = (
                 boundary
                 + rf"(?:{general}|"
-                r"(?:it |my payment )?(?:went through|succeeded)(?: on retry)?|"
+                r"(?P<payment_success>(?:it |my payment )?(?:went through|succeeded)(?: on retry)?)|"
                 r"(?:i )?(?:received|got) (?:a |my |the )?refund|"
                 r"(?:it was|it has been|it's been|i was|i have been|i've been) refunded|"
                 r"i (?:fixed|resolved) it)"
@@ -255,6 +255,9 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             # Only an adjacent general confirmation can qualify a dated incident.
             tail = t[last.end():]
             resolved = re.search(outcome, tail)
+            # A successful payment does not reverse a charge or issue a refund.
+            if resolved and resolved["payment_success"] and not last["failed_payment"]:
+                return "billing_charge", True
             if resolved and resolved["when"]:
                 # A prior payment success may be mentioned after today's failure.
                 dated = re.match(rf"\s+({time_label})\b", tail)

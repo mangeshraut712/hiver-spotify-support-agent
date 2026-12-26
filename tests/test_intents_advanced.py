@@ -359,3 +359,18 @@ def test_dated_confirmation_before_an_older_incident_in_the_message():
         "Thanks, resolved yesterday evening. My payment failed yesterday morning.",
     ):
         assert rule_based_intent(text) == ("other", False), text
+
+
+def test_successful_payment_only_resolves_a_failed_payment():
+    for text in (
+        "Thanks, you charged me twice. My payment went through.",
+        "Thanks, I was charged twice and my payment succeeded.",
+        "Thanks, can I get a refund, my payment went through.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+    for text in (
+        "Thanks, my payment has failed but it succeeded on retry.",
+        "Thanks, you charged me twice. My payment went through but I got a refund.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
