@@ -685,3 +685,16 @@ def test_later_report_keeps_its_leading_date_in_the_same_sentence():
         text = f"Thanks, where is my refund? {report} My refund arrived yesterday."
         assert rule_based_intent(text) == ("billing_charge", True), text
         assert rule_based_intent(text.replace("arrived yesterday", "arrived today")) == ("other", False), text
+
+
+def test_check_time_after_invoice_is_not_a_new_charge_date():
+    for wording in ("I checked", "I reviewed", "I noticed", "I saw"):
+        for charge in ("I was charged twice", "I was charged twice last week"):
+            text = f"Thanks, {charge} and {wording} last week's invoice today. I got my refund yesterday."
+            assert rule_based_intent(text) == ("other", False), text
+        text = f"Thanks, I was charged twice and {wording} today's invoice just now. I got my refund yesterday."
+        assert rule_based_intent(text) == ("billing_charge", True), text
+        text = f"Thanks, I was charged twice and {wording} today's invoice just now. I got my refund today."
+        assert rule_based_intent(text) == ("other", False), text
+    text = "Thanks, I was charged twice and I checked last week's invoice yesterday and again today. I got my refund yesterday."
+    assert rule_based_intent(text) == ("billing_charge", True)

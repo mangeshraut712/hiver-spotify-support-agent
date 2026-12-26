@@ -211,19 +211,25 @@ def _outcome_predates_clause(text: str, time_label: str, outcome: str) -> bool:
     linked = rf"\s*(?:(?:and|but)\s+)?(?:(?:again|only)\s+)?{time_label}\b"
     clause = re.split(rf"[.!?;]|,(?!{linked})", text, maxsplit=1)[0]
     observation = re.compile(
-        r"\b(?:checked|noticed|saw|found out|got a notice|received a notice|according to)\s+"
+        r"\b(?:checked|reviewed|noticed|saw|found out|got a notice|received a notice|according to)\s+"
         r"(?:(?:it|this|that)\s+)?$"
     )
     events, periods = [], []
+    check_time_start = None
     for date in re.finditer(rf"\b{time_label}\b", clause):
         before, after = clause[:date.start()], clause[date.end():]
         # In "checked today's invoice" the date describes the bill. In
         # "checked today" or "today's notice" it only dates the observation.
-        if observation.search(before) and not re.match(_BILLING_PERIOD_SUFFIX, after):
-            continue
+        if observation.search(before):
+            bill = re.match(_BILLING_PERIOD_SUFFIX, after)
+            if not bill:
+                continue
+            # In "checked last week's invoice today", only the invoice
+            # period dates the bill. The last date belongs to the check.
+            check_time_start = date.end() + bill.end()
         if after.startswith("'s") or re.search(r"\bfor\s+(?:the\s+)?$", before):
             periods.append(date[0])
-        else:
+        elif check_time_start is None or clause[check_time_start:date.start()].strip(" ,"):
             events.append(date[0])
     return any(_billing_time_before(outcome, when) for when in events or periods)
 
