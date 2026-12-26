@@ -1044,3 +1044,47 @@ def test_intervening_refund_can_settle_a_charge_before_a_separate_retry():
     )
     assert rule_based_intent(text) == ("other", False)
     assert rule_based_intent(text.replace("twice yesterday", "twice just now")) == ("billing_charge", True)
+
+
+def test_general_resolutions_keep_the_latest_date_for_failed_payments():
+    for confirmation in ("it's fixed", "it was resolved", "all good", "I fixed it", "I resolved it"):
+        first = "Thanks, my payment failed yesterday."
+        recent = f"My payment failed today but {confirmation} today."
+        historical = "My payment failed last week. It was fixed last week."
+        for reports in ((recent, historical), (historical, recent)):
+            text = " ".join((first, *reports))
+            assert rule_based_intent(text) == ("other", False), text
+            assert rule_based_intent(text.replace("yesterday", "just now")) == ("billing_charge", True), text
+
+
+def test_general_resolutions_do_not_override_an_explicit_retry_or_inherit_a_receipt():
+    first = "Thanks, my payment failed today."
+    general = "My payment failed today but it's fixed today."
+    retry = "My payment failed yesterday. It went through yesterday."
+    receipt = "I was charged twice today. I received my refund today."
+    for reports in ((general, retry), (retry, general), (receipt, "My payment failed yesterday. It was fixed yesterday.")):
+        text = " ".join((first, *reports))
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_undated_general_confirmation_does_not_erase_a_known_payment_date():
+    for suffix in ("", " for me"):
+        text = (
+            f"Thanks, my payment failed today. My payment failed last week but it's fixed{suffix}. "
+            "My payment failed yesterday. It was fixed yesterday."
+        )
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_earlier_dated_report_does_not_replace_a_later_undated_resolution():
+    for report, outcome in (
+        ("I was charged twice", "I got my refund"),
+        ("my payment failed", "it went through"),
+        ("my payment failed", "it's fixed"),
+    ):
+        for suffix in ("", " for me"):
+            text = (
+                f"Thanks, {report} today. {report} last week but {outcome} last week. "
+                f"{report} today but {outcome}{suffix}."
+            )
+            assert rule_based_intent(text) == ("other", False), text

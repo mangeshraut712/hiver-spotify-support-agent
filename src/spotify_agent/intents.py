@@ -426,12 +426,11 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             )
             outcome = (
                 boundary
-                + rf"(?:{general}|"
+                + rf"(?:(?P<general>{general}|i (?:fixed|resolved) it)|"
                 r"(?P<payment_success>(?:then )?(?:it |my payment )?(?:went through|succeeded)(?: on retry)?)|"
                 rf"(?P<receipt>(?:my refund{arrived}|{received})(?: now)?|"
                 r"(?:i )?(?:received|got) (?:a |my |the )?refund)|"
-                r"(?:it was|it has been|it's been|i was|i have been|i've been) refunded(?: in full)?|"
-                r"i (?:fixed|resolved) it)"
+                r"(?:it was|it has been|it's been|i was|i have been|i've been) refunded(?: in full)?)"
                 + qualifier + closing
             )
 
@@ -468,7 +467,7 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     historical = re.fullmatch(rf"\s+({past_time})" + closing, description)
                     if historical:
                         prefix = t[:incident.start()].rstrip(" ,;")
-                        confirmation = re.search(boundary + general + qualifier + closing, prefix)
+                        confirmation = re.search(boundary + rf"(?P<general>{general})" + qualifier + closing, prefix)
                         if confirmation and (
                             confirmation["when"] in (None, "for me")
                             or _billing_time_before(historical[1], confirmation["when"])
@@ -486,8 +485,9 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 # never a date from a separate report later in the message.
                 return retry["when"] if retry["when"] not in (None, "for me") else settlement["when"]
 
-            def older(candidate: str | None, current: str | None) -> bool:
-                return bool(candidate and current and _billing_time_before(candidate, current))
+            def newer(candidate: str | None, current: str | None) -> bool:
+                # Prefer the later statement unless the dates prove otherwise.
+                return bool(candidate and current and _billing_time_before(current, candidate))
 
             # Visit reports backwards so only subsequent outcomes can settle
             # an earlier report. A retry takes precedence over a fallback date.
@@ -510,15 +510,18 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     receipt = settled
                     if ending and ending["payment_success"]:
                         date = retry_date(ending, settled)
-                        if not has_retry or not older(date, payment_date):
+                        if not has_retry or newer(date, payment_date):
                             payment_date = date
                         has_retry = True
                         if previous["failed_payment"]:
                             receipt = charge_outcome(prior_tail[:ending.start()].rstrip(" ,;:"))
                     if receipt:
                         date = receipt["when"]
-                        current = charge_resolution and charge_resolution["when"]
-                        if not older(date, current):
+                        # General confirmations can cover a failed payment in
+                        # the absence of a retry. Refund receipts cannot redate it.
+                        if not has_retry and receipt.groupdict().get("general") and newer(date, payment_date):
+                            payment_date = date
+                        if not charge_resolution or newer(date, charge_resolution["when"]):
                             charge_resolution = receipt
                     continue
                 if previous["failed_payment"]:

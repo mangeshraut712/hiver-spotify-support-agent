@@ -23,7 +23,7 @@ Screenshots are from a real local run on 21 September 2026. Compose-mode used th
 
 Compare a playback question with a billing dispute. Try “Thanks! Where is my refund?” and “Thanks for the refund” to compare an open billing issue with a resolved one. Evaluation labels are automated, so treat the scores as exploratory.
 
-In “I was charged twice when I paid today” or “I was charged twice for my Premium package today,” yesterday’s refund leaves the complaint open. An explicit charge date takes precedence over the invoice period. When a message lists several transactions out of order, the agent tracks the latest dated refund and successful payment retry separately. Extra whitespace in polite follow-ups does not affect routing.
+In “I was charged twice when I paid today” or “I was charged twice for my Premium package today,” yesterday’s refund leaves the complaint open. An explicit charge date takes precedence over the invoice period. When a message lists several transactions out of order, the agent tracks the latest dated refund and successful payment retry separately. Without an explicit retry, the latest dated confirmation such as “it’s fixed today” can settle earlier failed attempts. Extra whitespace in polite follow-ups does not affect routing.
 
 [Intent definitions](src/spotify_agent/intents.py) · [Decision log](DECISION_LOG.md) · [Readiness notes](READINESS.md)
 
