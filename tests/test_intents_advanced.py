@@ -248,3 +248,34 @@ def test_question_before_historical_incident_is_not_confirmation():
         "Thanks, received my refund ? You charged me twice last week.",
     ):
         assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_completed_billing_outcomes_can_be_passive_or_first_person():
+    for text in (
+        "Thanks, I was charged twice yesterday but it was refunded.",
+        "Thanks, I was charged twice but it has been refunded, thanks!",
+        "Thanks, my payment failed but I fixed it.",
+        "Thanks, my payment failed but it's fixed. Thanks!",
+        "Thanks, my payment failed but I resolved it and everything works.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_a_resolution_does_not_cover_a_continuing_charge():
+    for text in (
+        "Thanks, I was charged twice but it's fixed, and now I'm charged every month.",
+        "Thanks, my payment failed but I fixed it. Why am I being billed again?",
+        "Thanks, I was charged twice but it was refunded?",
+        "Thanks, I was charged twice but it was not refunded.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_only_an_adjacent_general_confirmation_can_resolve_a_past_incident():
+    for text in (
+        "Thanks, I got my refund, but I was charged twice yesterday.",
+        "Thanks, my payment went through. I was charged twice yesterday.",
+        "Thanks, all good now. My plan changed. My payment failed earlier.",
+        "Thanks, all good now. My payment failed earlier and I need a refund.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text

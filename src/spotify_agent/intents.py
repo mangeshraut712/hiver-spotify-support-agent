@@ -203,24 +203,29 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
         ))
         if followups:
             last = followups[-1]
-            # Match affirmative outcomes at clause boundaries. A question,
-            # negation or request to fix the issue is not evidence of success.
-            outcome = re.compile(
-                r"(?:^|[,.!;:]|\bbut\b|\band\b)\s*"
-                r"(?:(?:it is |it's |it was |now )?(?:all good|resolved|fixed|sorted)(?: now)?|"
+            # Only a closing confirmation describes the final incident. A
+            # comma or full stop can introduce another billing complaint.
+            boundary = r"(?:^|[,.!;:]|\bbut\b|\band\b)\s*"
+            general = r"(?:it is |it's |it was |now )?(?:all good|resolved|fixed|sorted)(?: now)?"
+            closing = r"(?:[,.!;]?\s+(?:and )?(?:working again|everything works|thanks|thank you))?[.!]*$"
+            outcome = (
+                boundary
+                + rf"(?:{general}|"
                 r"(?:it |my payment )?(?:went through|succeeded)(?: on retry)?|"
-                r"(?:i )?(?:received|got) (?:a |my |the )?refund)"
+                r"(?:i )?(?:received|got) (?:a |my |the )?refund|"
+                r"(?:it was|it has been|i was|i have been) refunded|i (?:fixed|resolved) it)"
                 r"(?:\s+(?:yesterday|today|last week|this morning|just now|earlier|for me))?"
-                r"(?:\s+and (?:working again|everything works|thanks))?"
-                r"\s*(?=$|[.!;,])"
+                + closing
             )
-            # A past date must qualify the incident itself. A refund request
-            # for yesterday's charge is still a new request.
+            # A previous refund or successful payment is a separate transaction.
+            # Only an adjacent general confirmation can qualify a dated incident.
             tail = t[last.end():]
-            historical = last.group("incident") and re.match(
-                r"\s+(?:yesterday|earlier|last week)\b", tail
+            historical = last.group("incident") and re.fullmatch(
+                r"\s+(?:yesterday|earlier|last week)" + closing, tail
             )
-            resolved = outcome.search(tail) or (historical and outcome.search(t[:last.start()]))
+            resolved = re.search(outcome, tail) or (
+                historical and re.search(boundary + general + r"[.!;,]*\s*$", t[:last.start()])
+            )
             if not resolved:
                 return "billing_charge", True
         if not re.search(r"\bstill\b|please help|can't|cannot|need (help|to)", t):
