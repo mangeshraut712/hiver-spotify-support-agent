@@ -992,10 +992,14 @@ def test_undated_retry_uses_the_same_context_before_a_historical_charge():
 def test_payment_actions_and_subscription_packages_date_the_incident():
     for report, result in (("I was charged twice", "I got my refund"), ("my payment failed", "It went through")):
         for detail in (
+            "when my payment went through", "after the payment succeeded", "when my payment was processed",
             "when I paid", "when I tried to pay", "while I was trying to pay",
             "when I subscribed", "when I upgraded", "after I subscribed to Spotify Premium",
             "when I upgraded my plan to Premium", "while I was subscribing",
             "when I subscribed to Spotify", "when I upgraded my Premium Family plan",
+            "when I signed up for Spotify", "when I upgraded my account to Premium",
+            "when I upgraded my Spotify account", "when I subscribed to Spotify on my phone",
+            "when I upgraded my Premium package", "when I upgraded to a Family package",
             "when I subscribed to Spotify Premium with my card", "when I subscribed again",
             "when I signed up for a monthly plan", "when I upgraded my annual subscription",
             "when I upgraded to Premium using PayPal", "when I started my Premium subscription",
@@ -1011,12 +1015,18 @@ def test_payment_actions_and_subscription_packages_date_the_incident():
 
 def test_unrelated_payment_or_delivery_does_not_redate_an_older_charge():
     for detail in (
+        "before my payment went through", "and the payment succeeded",
         "before I paid", "and I tried to pay", "while I waited for my package",
         "and my package shipped", "when I checked on my family package",
         "before I subscribed", "and I upgraded", "when I upgraded my phone",
         "when I subscribed to a newsletter", "when I signed up for yoga",
         "when I upgraded the Spotify app", "when I upgraded my family computer",
         "when I signed up for a monthly newsletter", "when I upgraded my browser",
+        "when I upgraded Spotify", "when I upgraded Spotify to the latest version",
+        "when I upgraded Spotify on my phone", "after I started Spotify",
+        "when I upgraded my account settings", "when I started my account deletion",
+        "while I was upgrading my Spotify account settings", "when I upgraded my package manager",
+        "when I started my subscription cancellation",
     ):
         text = f"Thanks, I was charged twice last week {detail} today. I got my refund yesterday."
         assert rule_based_intent(text) == ("other", False), text
@@ -1130,3 +1140,20 @@ def test_successful_retry_and_refund_keep_their_dates_in_either_order():
                 expected = ("other", False) if date == "today" else ("billing_charge", True)
                 assert rule_based_intent(text) == expected, text
                 assert rule_based_intent(text + history) == expected, text
+
+
+def test_short_refund_receipt_accepts_only_an_adjacent_payment_retry():
+    question = "Thanks, my payment failed today. Where is my refund?"
+    for receipt in ("I got it", "it arrived", "I just received it"):
+        for day in ("today", "yesterday"):
+            retry = f"My payment succeeded {day}"
+            expected = ("other", False) if day == "today" else ("billing_charge", True)
+            for pair in (f"{retry} and {receipt} today", f"{receipt} today and {retry}"):
+                text = f"{question} {pair}."
+                assert rule_based_intent(text) == expected, text
+                history = " I was charged twice last week. I got my refund last week."
+                assert rule_based_intent(text + history) == expected, text
+
+        for prefix in ("I checked my bank. My payment succeeded", "My payment succeeded. I ordered a book"):
+            text = f"{question} {prefix} and {receipt}."
+            assert rule_based_intent(text) == ("billing_charge", True), text

@@ -264,7 +264,9 @@ _REFUND_EVENT = re.compile(
     rf"(?P<incident>{_REPEATED_CHARGE}|{_FAILED_PAYMENT})|"
     r"(?P<recurrence>it (?:happened|failed) again)|"
     rf"(?P<refund>{_REFUND_SUBJECT})|"
-    rf"(?P<item>(?:for|on) (?:(?:my|the|an|a) )?(?:{_PLAN_PACKAGE}|"
+    rf"(?P<item>(?:upgraded?|upgrading|started|subscribed to) (?:to )?"
+    rf"(?:(?:my|the|an|a) )?(?:spotify )?{_PLAN_PACKAGE}|"
+    rf"(?:for|on) (?:(?:my|the|an|a) )?(?:{_PLAN_PACKAGE}|"
     r"order(?: delivery)?|delivery|package|parcel|shipment))|"
     r"(?P<other>package|parcel|shipment|delivery|(?:my|the|an) order|"
     rf"(?:ordered|requested|asked for|applied for) (?:a|my|the) {_CARD}|"
@@ -292,26 +294,31 @@ def _billing_outcome_predates_incident(
     # invoice can supply a missing date. A plain bank check stands alone.
     period_check = rf"i (?:checked|noticed|saw|reviewed)\s+{time_label}{_BILLING_PERIOD_SUFFIX}"
     # "When I paid" dates the charge. "Before I paid" describes a later action.
-    # A plan name or payment details may separate the action from its date.
-    # Avoid treating an app or phone upgrade as a subscription change.
+    # Require a billing target, not a prefix of "account settings" or
+    # "package manager". Bare Spotify is a service for signup, but "upgraded
+    # Spotify" and "started Spotify" can just describe the app.
+    plan_end = rf"(?= (?:{time_label}|again|online|with|using|on|to|via)\b)"
     plan = (
         r"(?:(?:my|the|a|an) )?(?:(?:monthly|annual|yearly|paid) )?"
-        rf"(?:(?:spotify )?(?:{_PLAN_NAME} )?(?:plan|membership|subscription|account|package)|"
-        rf"(?:spotify|(?:spotify )?{_PLAN_NAME})(?= (?:{time_label}|again|online|with|using|on|to|via)\b))"
+        r"(?:spotify account|(?:spotify )?(?:plan|membership|subscription|"
+        rf"{_PLAN_NAME}(?: (?:plan|membership|subscription|account|package))?)){plan_end}"
     )
-    subscription_action = (
-        r"(?:subscribed|upgraded|signed up|"
-        r"(?:tried to|was trying to|attempted to) (?:subscribe|upgrade|sign up)|"
-        r"was (?:subscribing|upgrading|signing up))"
-    )
+    attempt = r"(?:tried to|was trying to|attempted to)"
+    signup = rf"(?:subscribed|signed up|{attempt} (?:subscribe|sign up)|was (?:subscribing|signing up))"
+    upgrade = rf"(?:upgraded|{attempt} upgrade|was upgrading)"
     subscription_detail = (
         rf"(?:(?:to|for|from) )?{plan}|{time_label}|again|"
         r"(?:with|using) (?:paypal|(?:my |a )?(?:credit |debit )?card)"
     )
-    subscription = rf"i (?:started {plan}|{subscription_action} (?:{subscription_detail}))"
+    subscription = (
+        rf"i (?:started {plan}|{signup} (?:to|for) spotify{plan_end}|"
+        rf"{upgrade} (?:my |the )?account to {plan}|"
+        rf"(?:{signup}|{upgrade}) (?:{subscription_detail}))"
+    )
     transaction = (
         r"(?:i (?:renewed|paid|made (?:a|the|my) payment|"
         r"(?:tried to|was trying to|attempted to) (?:renew|pay)|was (?:paying|renewing))|"
+        r"(?:my|the) payment (?:went through|succeeded|was processed)|"
         rf"{subscription}|my (?:plan|subscription|membership) renewed)\b"
     )
     clauses = re.split(
@@ -446,10 +453,12 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 r"i(?: have|'ve)? (?:just |now |finally )?"
                 r"(?:got|gotten|received) (?:my|the|a) refund"
             )
+            payment_success = r"(?P<payment_success>(?:then )?(?:it |my payment )?(?:went through|succeeded)(?: on retry)?)"
+            receipt_prefix = rf"(?:\s+(?:yet|{time_label}))?[.,!?;:]*\s*(?:but |and )?"
             outcome = (
                 boundary
                 + rf"(?:(?P<general>{general}|i (?:fixed|resolved) it)|"
-                r"(?P<payment_success>(?:then )?(?:it |my payment )?(?:went through|succeeded)(?: on retry)?)|"
+                rf"{payment_success}|"
                 rf"(?P<receipt>(?:my refund{arrived}|{received})(?: now)?|"
                 r"(?:i )?(?:received|got) (?:a |my |the )?refund)|"
                 r"(?:it was|it has been|it's been|i was|i have been|i've been) refunded(?: in full)?)"
@@ -480,7 +489,7 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                         rf"(?:i (?:just )?(?:got|received) it|(?:it|my refund){arrived}|{received})"
                         r"(?: now)?" + qualifier + closing
                     )
-                    prefix = re.match(rf"(?:\s+(?:yet|{time_label}))?[.,!?;:]*\s*(?:but |and )?", message)
+                    prefix = re.match(receipt_prefix, message)
                     match = re.compile(receipt).match(message, prefix.end())
                 if not match and incident["incident"]:
                     # An adjacent confirmation can precede a historical report,
@@ -528,6 +537,15 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     preceding = re.search(outcome, prior_tail[:ending.start()].rstrip(" ,;:"))
                     if preceding and preceding["payment_success"]:
                         retry = preceding
+                elif not ending and previous["refund_status"]:
+                    # A short receipt ("it arrived") needs the refund question
+                    # as context. Allow one intervening retry, never free text.
+                    prefix = re.match(receipt_prefix, prior_tail)
+                    retry = re.compile(payment_success + qualifier + r"(?=[,.!;:]|\s+(?:and|but) )").match(
+                        prior_tail, prefix.end()
+                    )
+                    if retry:
+                        prior_tail = prior_tail[:retry.start()].rstrip() + prior_tail[retry.end():]
                 relevant = retry if previous["failed_payment"] and retry else ending
                 settled = closing_outcome(previous, prior_tail, relevant)
                 if previous is last:
