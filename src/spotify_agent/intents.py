@@ -230,6 +230,22 @@ _MISSING_RECEIPT = (
 )
 
 
+# Match whole reports before individual nouns so "refund delivery" is
+# one subject, and the pronoun in a later report follows the last subject.
+_REFUND_SUBJECT = r"refund(?:'s)?(?:[ -](?:delivery|shipment|package|parcel))?"
+_REFUND_EVENT = re.compile(
+    r"\b(?:"
+    rf"(?P<missing>(?:(?:my|the) {_REFUND_SUBJECT}|it) (?:(?:is|was) (?:still )?missing|"
+    r"(?:has not|hasn't|had not|hadn't|never) arrived)|"
+    rf"{_MISSING_RECEIPT} (?:it|my refund|the refund))|"
+    rf"(?P<incident>{_REPEATED_CHARGE}|{_FAILED_PAYMENT})|"
+    rf"(?P<refund>{_REFUND_SUBJECT})|"
+    r"(?P<other>package|parcel|shipment|delivery|(?:my|the|an) order|replacement card|new card|"
+    r"card (?:was |has been )?(?:shipped|mailed|sent|dispatched))"
+    r")\b"
+)
+
+
 def _billing_outcome_predates_incident(
     text: str, time_label: str, outcome: str, *, refund: bool = False
 ) -> bool:
@@ -240,36 +256,30 @@ def _billing_outcome_predates_incident(
     # A bank check has its own date. Keep the original report and later
     # billing events separate so an observation cannot date either one.
     clauses = re.split(
-        r"[.!?;]|\b(?:and|but|after|when|while)\s+(?=i\b|my\b|it\b|you\b|checking\b|calling\b)|"
+        r"[.!?;]|\b(?:and|but|after|before|when|while|then)\s+"
+        rf"(?=(?:{time_label}\s+)?(?:i|my|the|it|you|checking|calling)\b)|"
         r"\b(?=i (?:checked|called|looked)\b)",
         text,
     )
-    missing = re.compile(
-        r"\b(?:(?:my refund|the refund|it) (?:(?:is|was) (?:still )?missing|"
-        r"(?:has not|hasn't|had not|hadn't|never) arrived)|"
-        rf"{_MISSING_RECEIPT} (?:it|my refund|the refund))\b"
-    )
-    incident = re.compile(rf"\b(?:{_REPEATED_CHARGE}|{_FAILED_PAYMENT})\b")
-    # A bank check or phone call doesn't change the subject of "it".
-    # A separate delivery does, until the customer names the refund again.
-    subject = re.compile(
-        r"\b(?P<refund>refund)\b|"
-        r"\b(?:package|parcel|shipment|delivery|(?:my|the|an) order|replacement card|new card)\b|"
-        r"\bcard (?:was |has been )?(?:shipped|mailed|sent|dispatched)\b"
-    )
     refers_to_refund = True
     for index, clause in enumerate(clauses):
-        if not clause.strip():
-            continue
-        report = missing.search(clause)
-        before_report = clause[:report.start()] if report else clause
-        for mention in subject.finditer(before_report):
-            refers_to_refund = bool(mention["refund"])
-        if report and "refund" in report[0]:
-            refers_to_refund = True
-        linked = report and refers_to_refund
-        if index == 0 or linked or incident.search(clause):
-            if _outcome_predates_clause(clause, time_label, outcome):
+        # Dates belong to the event they accompany, not another report
+        # later in the same clause. Keep a leading date with the first event.
+        events = list(_REFUND_EVENT.finditer(clause))
+        if index == 0:
+            initial = clause[:events[0].start()] if events else clause
+            if _outcome_predates_clause(initial, time_label, outcome):
+                return True
+        for pos, event in enumerate(events):
+            if event["other"]:
+                refers_to_refund = False
+            elif event["refund"] or "refund" in event[0]:
+                refers_to_refund = True
+            if not (event["incident"] or (event["missing"] and refers_to_refund)):
+                continue
+            start = event.start() if pos else 0
+            end = events[pos + 1].start() if pos + 1 < len(events) else len(clause)
+            if _outcome_predates_clause(clause[start:end], time_label, outcome):
                 return True
     return False
 
@@ -291,9 +301,9 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
         # A polite opening can precede a new charge or a direct refund request.
         # Keep question marks in the preceding text when checking for resolution.
         refund_status = (
-            r"(?:where(?: is|'s) my refund|"
-            rf"{_MISSING_RECEIPT} (?:my|the) refund|"
-            r"my refund (?:has not|hasn't|never) arrived)"
+            rf"(?:where(?: is|'s) my {_REFUND_SUBJECT}|"
+            rf"{_MISSING_RECEIPT} (?:my|the) {_REFUND_SUBJECT}|"
+            rf"my {_REFUND_SUBJECT} (?:has not|hasn't|never) arrived)"
         )
         followups = list(re.finditer(
             r"(?:^|[.!,;:]|(?<=\?)|\bbut\b|\bhowever\b)\s*"

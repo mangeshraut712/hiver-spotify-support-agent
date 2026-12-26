@@ -626,3 +626,31 @@ def test_bank_check_does_not_turn_a_delivery_back_into_a_refund():
     ):
         text = f"Thanks, where is my refund? {context} It hadn't arrived today. My refund arrived yesterday."
         assert rule_based_intent(text) == ("other", False), text
+
+
+def test_refund_delivery_is_not_a_separate_shipment():
+    for label in ("refund delivery", "refund package", "refund shipment", "refund's delivery"):
+        for report in (
+            f"Where is my refund? I checked the {label}. It hadn't arrived today.",
+            f"Where is my {label}? It had not arrived today.",
+            f"Where is my refund? My {label} was missing today.",
+        ):
+            text = f"Thanks, {report} My refund arrived yesterday."
+            assert rule_based_intent(text) == ("billing_charge", True), text
+            assert rule_based_intent(text.replace("arrived yesterday", "arrived today")) == ("other", False), text
+
+
+def test_subject_changes_after_a_missing_report_are_read_in_order():
+    for separator in (", then ", " before ", " and then "):
+        text = (
+            f"Thanks, where is my refund? It was missing last week{separator}my parcel shipped. "
+            "It hadn't arrived today. My refund arrived yesterday."
+        )
+        assert rule_based_intent(text) == ("other", False), text
+        text = (
+            f"Thanks, where is my refund? My parcel shipped. It was missing last week{separator}"
+            "my refund was missing today. My refund arrived yesterday."
+        )
+        assert rule_based_intent(text) == ("billing_charge", True), text
+        dated_first = text.replace("my refund was missing today", "today my refund was missing")
+        assert rule_based_intent(dated_first) == ("billing_charge", True), dated_first
