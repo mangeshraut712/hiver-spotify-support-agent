@@ -537,11 +537,21 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             # an earlier report. A retry takes precedence over a fallback date.
             end = len(t)
             charge_resolution = None
+            general_resolution = None
             payment_date = None
             has_retry = False
+            # A completed check between reports does not change the outcome.
+            # Keep questions, new complaints and the final report intact.
+            observation = re.compile(
+                r"(?:[.!;] i (?:(?:checked|reviewed) (?:my|the) "
+                r"(?:bank(?: account| statement)?|(?:credit |debit )?card(?: statement)?|statement|invoice|bill)"
+                rf"|called (?:support|(?:my|the) bank))(?: {time_label})?)+[.!]*$"
+            )
             for previous in reversed(followups):
                 prior_tail = t[previous.end():end].rstrip()
                 end = previous.start()
+                if previous is not last:
+                    prior_tail = observation.sub("", prior_tail)
                 ending = re.search(outcome, prior_tail)
                 # A confirmation and retry may appear in either order. Check the
                 # failure against the retry and the charge against the receipt.
@@ -588,15 +598,17 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                             )
                     if receipt:
                         date = receipt["when"]
-                        # General confirmations can cover a failed payment in
-                        # the absence of a retry. Refund receipts cannot redate it.
-                        if not has_retry and receipt.groupdict().get("general") and newer(date, payment_date):
-                            payment_date = date
+                        # Compare confirmations only with other confirmations.
+                        # A refund may be newer but applies to a different event.
+                        if receipt.groupdict().get("general") and (
+                            not general_resolution or newer(date, general_resolution["when"])
+                        ):
+                            general_resolution = receipt
                         if not charge_resolution or newer(date, charge_resolution["when"]):
                             charge_resolution = receipt
                     continue
                 if previous["failed_payment"]:
-                    when = payment_date
+                    when = general_resolution["when"] if general_resolution and not has_retry else payment_date
                 elif charge_resolution:
                     when = charge_resolution["when"]
                 else:

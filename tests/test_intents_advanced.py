@@ -1208,3 +1208,28 @@ def test_stale_retry_does_not_give_a_general_confirmation_retry_priority():
             earlier = history.replace("fixed yesterday", f"fixed{suffix}")
             text = f"Thanks, my payment failed just now. {earlier} {current}"
             assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_newer_refund_does_not_redate_an_older_payment_confirmation():
+    charge = "I was charged twice last week. I got my refund today."
+    for retry in ("", "It went through last week and "):
+        for confirmation in ("it's fixed", "I resolved it"):
+            payment = f"My payment failed yesterday. {retry}{confirmation} yesterday."
+            for pair in ((charge, payment), (payment, charge)):
+                text = "Thanks, my payment failed today. " + " ".join(pair)
+                assert rule_based_intent(text) == ("billing_charge", True), text
+                current = text.replace(f"{confirmation} yesterday", f"{confirmation} today")
+                assert rule_based_intent(current) == ("other", False), current
+
+
+def test_neutral_bank_check_does_not_hide_a_settlement_before_another_report():
+    for report, fix, history in (
+        ("my payment failed", "it went through", "I was charged twice last week. I got my refund last week."),
+        ("I was charged twice", "I received my refund", "My payment failed last week. It went through last week."),
+    ):
+        for context in ("I checked my bank", "I checked my card statement today", "I called support"):
+            prefix = f"Thanks, {report} yesterday but {fix}"
+            assert rule_based_intent(f"{prefix} today. {context}. {history}") == ("other", False)
+            for suffix in ("last week.", "today?", "today. It failed again today."):
+                text = f"{prefix} {suffix} {context}. {history}"
+                assert rule_based_intent(text) == ("billing_charge", True), text
