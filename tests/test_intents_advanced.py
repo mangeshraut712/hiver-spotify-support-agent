@@ -180,3 +180,317 @@ def test_download_guidance_distinguishes_deliberate_skips_from_symptoms():
     ):
         assert rule_based_intent(text) == ("feature_howto", False), text
     assert rule_based_intent("How do I stop tracks skipping offline?")[0] == "playback_bug"
+
+
+def test_polite_followup_keeps_an_unresolved_billing_issue():
+    for text in (
+        "Thanks for replying, but I was charged twice.",
+        "Thank you! Can I get a refund?",
+        "Thanks, my payment failed again.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True)
+
+
+def test_resolved_billing_thanks_stay_resolved():
+    for text in (
+        "Thanks for the refund!",
+        "Thank you for explaining why my payment failed.",
+        "Thank you for fixing the double charge.",
+        "Thanks, I was charged twice but it's all good now.",
+    ):
+        assert rule_based_intent(text) == ("other", False)
+
+
+def test_billing_followups_respect_the_last_request_and_explicit_outcome():
+    for text in (
+        "Thanks, my payment failed at first but went through on retry",
+        "Thanks, I was charged twice but received my refund.",
+        "Thanks, I was charged twice but it's fixed.",
+        "Thanks, all good now. I was charged twice yesterday.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+    for text in (
+        "Thanks, my payment failed and it's not fixed now.",
+        "Thanks, my payment failed. Is it fixed now?",
+        "Thanks, my payment failed, please get it fixed now.",
+        "Thanks, I’ve been charged twice.",
+        "Thanks, could I please get a full refund?",
+        "Thanks, my payment failed but all good now. But you charged me twice.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_explicit_resolutions_with_context():
+    for text in (
+        "Thanks, my payment failed but went through on retry this morning.",
+        "Thanks, I was charged twice but received my refund yesterday.",
+        "Thanks, my payment failed but it's fixed now and working again.",
+        "Thanks, all good now but I was charged twice yesterday.",
+        "Thanks, all good now however my payment failed earlier.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_past_context_does_not_resolve_a_new_request():
+    for text in (
+        "Thanks, all good now. Can I get a refund for yesterday?",
+        "Thanks, all good now. You charged me twice today for last week.",
+        "Thanks, my payment failed but it's fixed now?",
+        "  I was charged twice, thanks for replying.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_question_before_historical_incident_is_not_confirmation():
+    for text in (
+        "Thanks, all good now? I was charged twice yesterday.",
+        "Thanks, it's fixed? My payment failed earlier.",
+        "Thanks, received my refund ? You charged me twice last week.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_completed_billing_outcomes_can_be_passive_or_first_person():
+    for text in (
+        "Thanks, I was charged twice yesterday but it was refunded.",
+        "Thanks, I was charged twice but it has been refunded, thanks!",
+        "Thanks, my payment failed but I fixed it.",
+        "Thanks, my payment failed but it's fixed. Thanks!",
+        "Thanks, my payment failed but I resolved it and everything works.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_a_resolution_does_not_cover_a_continuing_charge():
+    for text in (
+        "Thanks, I was charged twice but it's fixed, and now I'm charged every month.",
+        "Thanks, my payment failed but I fixed it. Why am I being billed again?",
+        "Thanks, I was charged twice but it was refunded?",
+        "Thanks, I was charged twice but it was not refunded.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_only_an_adjacent_general_confirmation_can_resolve_a_past_incident():
+    for text in (
+        "Thanks, I got my refund, but I was charged twice yesterday.",
+        "Thanks, my payment went through. I was charged twice yesterday.",
+        "Thanks, all good now. My plan changed. My payment failed earlier.",
+        "Thanks, all good now. My payment failed earlier and I need a refund.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_billing_resolution_allows_a_polite_signoff():
+    for ending in ("thank you so much", "thanks for your help", "thanks again", "thank you very much"):
+        text = f"Thanks, my payment failed but went through on retry. {ending}!"
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_adjacent_confirmations_share_resolution_qualifiers():
+    for confirmation in ("it's fixed for me", "all good today", "resolved, thanks", "fixed and working again"):
+        text = f"Thanks, {confirmation}. I was charged twice yesterday."
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_historical_billing_incidents_allow_specific_times():
+    for date in ("yesterday morning", "yesterday evening", "earlier today", "earlier this week"):
+        text = f"Thanks, all good now. My payment failed {date}."
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_contracted_refunds_are_explicit_outcomes():
+    for outcome in ("it's been refunded", "I've been refunded", "I’ve been refunded", "it’s been refunded"):
+        text = f"Thanks, I was charged twice but {outcome}."
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_polite_or_dated_context_does_not_hide_new_billing_issues():
+    for text in (
+        "Thanks, I was charged twice but it's been refunded?",
+        "Thanks, my payment failed but it's fixed, thanks for your help. Why am I billed again?",
+        "Thanks, all good now. My payment failed earlier today and I need a refund.",
+        "Thanks, I’ve been refunded. I was charged twice yesterday morning.",
+        "Thanks, it's fixed for me? My payment failed earlier today.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_a_stale_confirmation_cannot_clear_a_later_billing_incident():
+    for text in (
+        "Thanks, it was fixed last week. My payment failed yesterday.",
+        "Thanks, resolved yesterday morning. I was charged twice yesterday evening.",
+        "Thanks, all good earlier this week, but my payment failed earlier today.",
+        "Thanks, sorted yesterday. My payment failed earlier.",
+        "Thanks, it was fixed this morning. You charged me twice earlier today.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_newer_confirmation_or_explicit_outcome_can_resolve_a_past_incident():
+    for text in (
+        "Thanks, it's fixed this morning. My payment failed yesterday.",
+        "Thanks, sorted just now. I was charged twice earlier today.",
+        "Thanks, I was charged twice last week but received my refund yesterday.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_trailing_outcome_must_not_predate_the_new_billing_incident():
+    for text in (
+        "Thanks, my payment failed today. It went through yesterday.",
+        "Thanks, you charged me again this morning. I got my refund last week.",
+        "Thanks, my payment failed yesterday evening. It went through yesterday morning.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+    for text in (
+        "Thanks, my payment failed yesterday. It went through today.",
+        "Thanks, my payment failed yesterday morning. It went through yesterday evening.",
+        "Thanks, my payment failed today but it went through on retry today.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_dated_confirmation_before_an_older_incident_in_the_message():
+    for text in (
+        "Thanks, fixed yesterday. My payment failed last week.",
+        "Thanks, sorted today. I was charged twice earlier this week.",
+        "Thanks, resolved yesterday evening. My payment failed yesterday morning.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_successful_payment_only_resolves_a_failed_payment():
+    for text in (
+        "Thanks, you charged me twice. My payment went through.",
+        "Thanks, I was charged twice and my payment succeeded.",
+        "Thanks, can I get a refund, my payment went through.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+    for text in (
+        "Thanks, my payment has failed but it succeeded on retry.",
+        "Thanks, you charged me twice. My payment went through but I got a refund.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_incident_time_can_follow_a_modifier_or_punctuation():
+    for text in (
+        "Thanks, my payment failed again today. It went through yesterday.",
+        "Thanks, I was charged twice, this morning. I got my refund last week.",
+        "Thanks, my payment failed on renewal earlier today but it succeeded yesterday.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+    for text in (
+        "Thanks, my payment failed again yesterday. It went through today.",
+        "Thanks, my payment failed. I checked today. It went through yesterday.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_earlier_this_week_precedes_same_day_times_in_either_clause_order():
+    for when in ("today", "this morning", "earlier today", "earlier this morning"):
+        stale = f"Thanks, my payment failed {when}. It went through earlier this week."
+        assert rule_based_intent(stale) == ("billing_charge", True), stale
+        newer = f"Thanks, resolved {when}. My payment failed earlier this week."
+        assert rule_based_intent(newer) == ("other", False), newer
+
+
+def test_payment_success_preserves_an_adjacent_explicit_resolution():
+    for text in (
+        "Thanks, I was charged twice but received my refund and my payment went through.",
+        "Thanks, I was charged twice. It's fixed. My payment succeeded.",
+        "Thanks, can I get a refund? I got my refund, and my payment went through.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+    for text in (
+        "Thanks, I was charged twice today. I got my refund yesterday and my payment succeeded.",
+        "Thanks, I was charged twice. It went through and my payment succeeded.",
+        "Thanks, I was charged twice. It's fixed? My payment succeeded.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_incident_dates_exclude_invoice_periods_and_later_clauses():
+    for text in (
+        "Thanks, my payment failed for last week's invoice today. It went through yesterday.",
+        "Thanks, my payment failed today for last week. It went through yesterday.",
+        "Thanks, my payment failed at 9 a.m. today. It went through yesterday.",
+        "Thanks, I was charged twice at 3 p.m. yesterday. I got my refund last week.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+    for text in (
+        "Thanks, my payment failed, I checked today. It went through yesterday.",
+        "Thanks, my payment failed for today's invoice yesterday. It went through yesterday.",
+        "Thanks, my payment failed at 9 a.m. I checked today. It went through yesterday.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_refund_must_cover_the_latest_linked_billing_event():
+    for text in (
+        "Thanks, I was charged twice for today's renewal. I got a refund yesterday.",
+        "Thanks, my payment failed for today. It went through yesterday.",
+        "Thanks, my payment failed yesterday, and again today. It went through yesterday.",
+        "Thanks, my payment failed, but only today. It succeeded last week.",
+        "Thanks, my payment failed last week and today. It went through yesterday.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+    for text in (
+        "Thanks, my payment failed yesterday, and I checked today. It went through yesterday.",
+        "Thanks, my payment failed for yesterday's renewal. It went through today.",
+        "Thanks, I was charged twice for today's invoice yesterday. I got a refund yesterday.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_check_and_notice_dates_do_not_redate_a_resolved_incident():
+    for text in (
+        "Thanks, my payment failed yesterday and I checked today. It went through yesterday.",
+        "Thanks, I was charged twice last week but only noticed today. I got a refund yesterday.",
+        "Thanks, my payment failed yesterday according to today's notice. It succeeded yesterday.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+    text = "Thanks, my payment failed again today and I checked today. It went through yesterday."
+    assert rule_based_intent(text) == ("billing_charge", True)
+
+
+def test_observation_can_refer_to_a_newer_billing_period():
+    for text in (
+        "Thanks, my payment failed according to today's invoice. It succeeded yesterday.",
+        "Thanks, I was charged twice and checked today’s renewal. I got my refund yesterday.",
+        "Thanks, I was charged twice and saw this morning's charge. I got a refund last week.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+    for text in (
+        "Thanks, my payment failed according to today's notice. It succeeded yesterday.",
+        "Thanks, my payment failed according to yesterday's invoice. It succeeded today.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_completed_retry_full_refund_and_resolution_close_billing_followups():
+    for text in (
+        "Thanks, my payment failed but then it went through on retry.",
+        "Thanks, my payment failed, then it went through on retry.",
+        "Thanks, I was charged twice but it was refunded in full.",
+        "Thanks, I was charged twice and it has been resolved.",
+        "Thanks, my payment failed but it’s been resolved now.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+    for text in (
+        "Thanks, my payment failed but then it went through on retry?",
+        "Thanks, I was charged twice but it was not refunded in full.",
+        "Thanks, I was charged twice but it has been resolved?",
+        "Thanks, I was charged twice but it was refunded in full. You charged me again.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text

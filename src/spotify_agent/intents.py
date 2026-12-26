@@ -178,6 +178,51 @@ def keyword_intent(text: str) -> str:
     return "other"
 
 
+def _billing_time_before(first: str, second: str) -> bool:
+    """Compare relative dates only when their order is clear."""
+    if first == second or "for me" in (first, second):
+        return False
+    if second == "just now":
+        return True
+    if "earlier" in (first, second) or first == "just now":
+        return False
+    if first == "last week":
+        return True
+    if first.startswith("yesterday") and second.startswith("yesterday"):
+        parts = ["morning", "afternoon", "evening", "night"]
+        a, b = first.split()[-1], second.split()[-1]
+        return a in parts and b in parts and parts.index(a) < parts.index(b)
+    return (first.startswith("yesterday") or first == "earlier this week") and second in {
+        "today", "this morning", "earlier today", "earlier this morning",
+    }
+
+
+def _billing_outcome_predates_incident(text: str, time_label: str, outcome: str) -> bool:
+    """Compare linked incidents, using the billing period only if no event date is given."""
+    text = re.sub(rf"[ap]\.m\.(?=\s+{time_label}\b)", " ", text)
+    # Keep "yesterday, and again today" together, but stop at "I checked today".
+    linked = rf"\s*(?:(?:and|but)\s+)?(?:(?:again|only)\s+)?{time_label}\b"
+    clause = re.split(rf"[.!?;]|,(?!{linked})", text, maxsplit=1)[0]
+    observation = re.compile(
+        r"\b(?:checked|noticed|saw|found out|got a notice|received a notice|according to)\s+"
+        r"(?:(?:it|this|that)\s+)?$"
+    )
+    events, periods = [], []
+    for date in re.finditer(rf"\b{time_label}\b", clause):
+        before, after = clause[:date.start()], clause[date.end():]
+        # In "checked today's invoice" the date describes the bill. In
+        # "checked today" or "today's notice" it only dates the observation.
+        if observation.search(before) and not re.match(
+            r"'s\s+(?:invoice|renewal|charge|bill|payment|transaction)s?\b", after
+        ):
+            continue
+        if after.startswith("'s") or re.search(r"\bfor\s+(?:the\s+)?$", before):
+            periods.append(date[0])
+        else:
+            events.append(date[0])
+    return any(_billing_time_before(outcome, when) for when in events or periods)
+
+
 def rule_based_intent(text: str) -> tuple[str, bool]:
     """Stronger regex rules for the agent. Returns (intent, escalate_hint)."""
     t = _fold_apostrophes(str(text if text is not None else "")).lower()
@@ -191,6 +236,70 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
         r"you('re| are) (a )?lifesaver|all good now",
         t.strip(),
     ):
+        t = t.strip()
+        # A polite opening can precede a new charge or a direct refund request.
+        # Keep question marks in the preceding text when checking for resolution.
+        followups = list(re.finditer(
+            r"(?:^|[.!,;:]|(?<=\?)|\bbut\b|\bhowever\b)\s*"
+            r"(?:(?P<incident>(?:i(?: was| got| have been|'ve been) charged|you charged me) (?:twice|again)|"
+            r"(?P<failed_payment>my payment (?:has )?failed))|"
+            r"(?:can|could|how do) i (?:please )?(?:get|request) (?:a |my )?(?:full )?refund)\b",
+            t,
+        ))
+        if followups:
+            last = followups[-1]
+            # Only a closing confirmation describes the final incident. A
+            # comma or full stop can introduce another billing complaint.
+            boundary = r"(?:^|[,.!;:]|(?<=\?)|\bbut\b|\band\b)\s*"
+            general = r"(?:it is |it's |it was |it has been |it's been |now )?(?:all good|resolved|fixed|sorted)(?: now)?"
+            past_time = (
+                r"(?:yesterday(?: morning| afternoon| evening| night)?|"
+                r"earlier(?: today| this morning| this week)?|last week)"
+            )
+            time_label = rf"(?:{past_time}|today|this morning|just now)"
+            qualifier = rf"(?:\s+(?P<when>{time_label}|for me))?"
+            # Consume only known closers. Free text after a thank-you may be
+            # a new charge or refund request, even in the same sentence.
+            closing = (
+                r"(?:[,.!;]?\s+(?:and )?(?:working again|everything works))?"
+                r"(?:[,.!;]?\s+(?:and )?(?:thanks|thank you)"
+                r"(?: so much| very much| again)?(?: for (?:your |the )?help)?)?"
+                r"[.!]*$"
+            )
+            outcome = (
+                boundary
+                + rf"(?:{general}|"
+                r"(?P<payment_success>(?:then )?(?:it |my payment )?(?:went through|succeeded)(?: on retry)?)|"
+                r"(?:i )?(?:received|got) (?:a |my |the )?refund|"
+                r"(?:it was|it has been|it's been|i was|i have been|i've been) refunded(?: in full)?|"
+                r"i (?:fixed|resolved) it)"
+                + qualifier + closing
+            )
+            # A previous refund or successful payment is a separate transaction.
+            # Only an adjacent general confirmation can qualify a dated incident.
+            tail = t[last.end():]
+            resolved = re.search(outcome, tail)
+            # A successful payment does not reverse a charge or issue a refund.
+            if resolved and resolved["payment_success"] and not last["failed_payment"]:
+                # Check for a separate refund or fix immediately before the
+                # successful payment, retaining its own date for comparison.
+                before_payment = tail[:resolved.start()].rstrip(" ,;:")
+                resolved = re.search(outcome, before_payment)
+                if not resolved or resolved["payment_success"]:
+                    return "billing_charge", True
+            if resolved and resolved["when"]:
+                if _billing_outcome_predates_incident(tail[:resolved.start()], time_label, resolved["when"]):
+                    return "billing_charge", True
+            if not resolved and last.group("incident"):
+                historical = re.fullmatch(rf"\s+({past_time})" + closing, tail)
+                if historical:
+                    prefix = t[:last.start()].rstrip(" ,;")
+                    resolved = re.search(boundary + general + qualifier + closing, prefix)
+                    if resolved and resolved["when"] not in (None, "for me"):
+                        if not _billing_time_before(historical[1], resolved["when"]):
+                            return "billing_charge", True
+            if not resolved:
+                return "billing_charge", True
         if not re.search(r"\bstill\b|please help|can't|cannot|need (help|to)", t):
             return "other", False
 
