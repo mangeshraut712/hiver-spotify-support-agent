@@ -197,6 +197,11 @@ def _billing_time_before(first: str, second: str) -> bool:
     }
 
 
+_PAST_TIME = (
+    r"(?:yesterday(?: morning| afternoon| evening| night)?|"
+    r"earlier(?: today| this morning| this week)?|last week)"
+)
+_BILLING_TIME = rf"(?:{_PAST_TIME}|today|this morning|just now)"
 _BILLING_PERIOD_SUFFIX = r"'s\s+(?:invoice|renewal|charge|bill|payment|transaction)s?\b"
 
 
@@ -235,11 +240,11 @@ _MISSING_RECEIPT = (
 # one subject, and the pronoun in a later report follows the last subject.
 _REFUND_SUBJECT = r"refund(?:'s)?(?:[ -](?:delivery|shipment|package|parcel))?"
 _REFUND_EVENT = re.compile(
-    r"\b(?:"
+    rf"\b(?:(?:{_BILLING_TIME},?\s+)?(?:"
     rf"(?P<missing>(?:(?:my|the) {_REFUND_SUBJECT}|it) (?:(?:is|was) (?:still )?missing|"
     r"(?:has not|hasn't|had not|hadn't|never) arrived)|"
-    rf"{_MISSING_RECEIPT} (?:it|my refund|the refund))|"
-    rf"(?P<incident>{_REPEATED_CHARGE}|{_FAILED_PAYMENT})|"
+    rf"{_MISSING_RECEIPT} (?:it|(?:my|the) {_REFUND_SUBJECT}))|"
+    rf"(?P<incident>{_REPEATED_CHARGE}|{_FAILED_PAYMENT}))|"
     rf"(?P<refund>{_REFUND_SUBJECT})|"
     r"(?P<other>package|parcel|shipment|delivery|(?:my|the|an) order|replacement card|new card|"
     r"card (?:was |has been )?(?:shipped|mailed|sent|dispatched))"
@@ -265,8 +270,8 @@ def _billing_outcome_predates_incident(
     )
     refers_to_refund = True
     for index, clause in enumerate(clauses):
-        # Dates belong to the event they accompany, not another report
-        # later in the same clause. Keep a leading date with the first event.
+        # Each report includes its leading date. Stop before the next
+        # report so the two dates cannot be attributed to the same item.
         events = list(_REFUND_EVENT.finditer(clause))
         if index == 0:
             initial = clause[:events[0].start()] if events else clause
@@ -279,7 +284,7 @@ def _billing_outcome_predates_incident(
                 refers_to_refund = True
             if not (event["incident"] or (event["missing"] and refers_to_refund)):
                 continue
-            start = event.start() if pos else 0
+            start = event.start()
             end = events[pos + 1].start() if pos + 1 < len(events) else len(clause)
             if _outcome_predates_clause(clause[start:end], time_label, outcome):
                 return True
@@ -308,7 +313,9 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             rf"my {_REFUND_SUBJECT} (?:has not|hasn't|never) arrived)"
         )
         followups = list(re.finditer(
-            r"(?:^|[.!,;:]|(?<=\?)|\bbut\b|\bhowever\b)\s*"
+            r"(?:^|[.!,;:]|(?<=\?)|\bbut\b|\bhowever\b|"
+            rf"\b(?:then|and|after|before|when|while)(?=\s+{_BILLING_TIME}\b))\s*"
+            rf"(?:(?P<reported>{_BILLING_TIME}),?\s+)?"
             rf"(?:(?P<incident>{_REPEATED_CHARGE}|(?P<failed_payment>{_FAILED_PAYMENT}))|"
             rf"(?P<refund_status>(?:(?:thanks|thank you)\s+)?{refund_status})|"
             r"(?:can|could|how do) i (?:please )?(?:get|request) (?:a |my )?(?:full )?refund)\b",
@@ -320,11 +327,8 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             # comma or full stop can introduce another billing complaint.
             boundary = r"(?:^|[,.!;:]|(?<=\?)|\bbut\b|\band\b)\s*"
             general = r"(?:it is |it's |it was |it has been |it's been |now )?(?:all good|resolved|fixed|sorted)(?: now)?"
-            past_time = (
-                r"(?:yesterday(?: morning| afternoon| evening| night)?|"
-                r"earlier(?: today| this morning| this week)?|last week)"
-            )
-            time_label = rf"(?:{past_time}|today|this morning|just now)"
+            past_time = _PAST_TIME
+            time_label = _BILLING_TIME
             qualifier = rf"(?:\s+(?P<when>{time_label}|for me))?"
             # Consume only known closers. Free text after a thank-you may be
             # a new charge or refund request, even in the same sentence.
@@ -368,6 +372,9 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     )
                     prefix = re.match(rf"(?:\s+(?:yet|{time_label}))?[.,!?;:]*\s*(?:but |and )?", message)
                     match = re.compile(receipt).match(message, prefix.end())
+                if match and match["when"] and incident["reported"]:
+                    if _billing_time_before(match["when"], incident["reported"]):
+                        return None
                 if match and match["when"] and _billing_outcome_predates_incident(
                     message[:match.start()], time_label, match["when"],
                     refund=bool(incident["refund_status"] or match.groupdict().get("receipt")),
@@ -385,6 +392,8 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     prior_tail = t[previous.end():end]
                     if closing_outcome(previous, prior_tail):
                         break
+                    if previous["reported"] and _billing_time_before(resolved["when"], previous["reported"]):
+                        return "billing_charge", True
                     if _billing_outcome_predates_incident(
                         prior_tail, time_label, resolved["when"], refund=bool(previous["refund_status"])
                     ):

@@ -660,3 +660,28 @@ def test_subject_changes_after_a_missing_report_are_read_in_order():
         assert rule_based_intent(text) == ("billing_charge", True), text
         dated_first = text.replace("my refund was missing today", "today my refund was missing")
         assert rule_based_intent(dated_first) == ("billing_charge", True), dated_first
+
+
+def test_missing_receipt_preserves_a_compound_refund_subject():
+    for label in ("refund package", "refund shipment", "refund delivery", "refund parcel"):
+        text = (
+            f"Thanks, where is my refund? I checked my bank and I hadn't received my {label}. "
+            "It was missing today. My refund arrived yesterday."
+        )
+        assert rule_based_intent(text) == ("billing_charge", True), text
+        assert rule_based_intent(text.replace("arrived yesterday", "arrived today")) == ("other", False), text
+
+
+def test_later_report_keeps_its_leading_date_in_the_same_sentence():
+    for report in (
+        "I called about my refund, today it was missing.",
+        "My parcel shipped, today my refund was missing.",
+        "My parcel shipped, this morning, my refund was missing.",
+        "I checked on my refund, today, I never received my refund.",
+        "I checked on my refund and then today, I never received my refund.",
+        "Today, my refund has not arrived. Where is my refund?",
+        "I called about my refund and as of today it was missing.",
+    ):
+        text = f"Thanks, where is my refund? {report} My refund arrived yesterday."
+        assert rule_based_intent(text) == ("billing_charge", True), text
+        assert rule_based_intent(text.replace("arrived yesterday", "arrived today")) == ("other", False), text
