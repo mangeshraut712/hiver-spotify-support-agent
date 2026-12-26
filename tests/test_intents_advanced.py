@@ -374,3 +374,42 @@ def test_successful_payment_only_resolves_a_failed_payment():
         "Thanks, you charged me twice. My payment went through but I got a refund.",
     ):
         assert rule_based_intent(text) == ("other", False), text
+
+
+def test_incident_time_can_follow_a_modifier_or_punctuation():
+    for text in (
+        "Thanks, my payment failed again today. It went through yesterday.",
+        "Thanks, I was charged twice, this morning. I got my refund last week.",
+        "Thanks, my payment failed on renewal earlier today but it succeeded yesterday.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+    for text in (
+        "Thanks, my payment failed again yesterday. It went through today.",
+        "Thanks, my payment failed. I checked today. It went through yesterday.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_earlier_this_week_precedes_same_day_times_in_either_clause_order():
+    for when in ("today", "this morning", "earlier today", "earlier this morning"):
+        stale = f"Thanks, my payment failed {when}. It went through earlier this week."
+        assert rule_based_intent(stale) == ("billing_charge", True), stale
+        newer = f"Thanks, resolved {when}. My payment failed earlier this week."
+        assert rule_based_intent(newer) == ("other", False), newer
+
+
+def test_payment_success_preserves_an_adjacent_explicit_resolution():
+    for text in (
+        "Thanks, I was charged twice but received my refund and my payment went through.",
+        "Thanks, I was charged twice. It's fixed. My payment succeeded.",
+        "Thanks, can I get a refund? I got my refund, and my payment went through.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+    for text in (
+        "Thanks, I was charged twice today. I got my refund yesterday and my payment succeeded.",
+        "Thanks, I was charged twice. It went through and my payment succeeded.",
+        "Thanks, I was charged twice. It's fixed? My payment succeeded.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text

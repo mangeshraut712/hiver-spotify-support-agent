@@ -192,9 +192,7 @@ def _billing_time_before(first: str, second: str) -> bool:
         parts = ["morning", "afternoon", "evening", "night"]
         a, b = first.split()[-1], second.split()[-1]
         return a in parts and b in parts and parts.index(a) < parts.index(b)
-    if first == "earlier this week":
-        return second == "today"
-    return first.startswith("yesterday") and second in {
+    return (first.startswith("yesterday") or first == "earlier this week") and second in {
         "today", "this morning", "earlier today", "earlier this morning",
     }
 
@@ -226,7 +224,7 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             last = followups[-1]
             # Only a closing confirmation describes the final incident. A
             # comma or full stop can introduce another billing complaint.
-            boundary = r"(?:^|[,.!;:]|\bbut\b|\band\b)\s*"
+            boundary = r"(?:^|[,.!;:]|(?<=\?)|\bbut\b|\band\b)\s*"
             general = r"(?:it is |it's |it was |now )?(?:all good|resolved|fixed|sorted)(?: now)?"
             past_time = (
                 r"(?:yesterday(?: morning| afternoon| evening| night)?|"
@@ -257,10 +255,17 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             resolved = re.search(outcome, tail)
             # A successful payment does not reverse a charge or issue a refund.
             if resolved and resolved["payment_success"] and not last["failed_payment"]:
-                return "billing_charge", True
+                # Check for a separate refund or fix immediately before the
+                # successful payment, retaining its own date for comparison.
+                before_payment = tail[:resolved.start()].rstrip(" ,;:")
+                resolved = re.search(outcome, before_payment)
+                if not resolved or resolved["payment_success"]:
+                    return "billing_charge", True
             if resolved and resolved["when"]:
-                # A prior payment success may be mentioned after today's failure.
-                dated = re.match(rf"\s+({time_label})\b", tail)
+                # Modifiers and commas may precede the date. Ignore timestamps
+                # in later sentences and in the confirmation itself.
+                incident_text = re.split(r"[.!?;]", tail[:resolved.start()], maxsplit=1)[0]
+                dated = re.search(rf"\b({time_label})\b", incident_text)
                 if dated and _billing_time_before(resolved["when"], dated[1]):
                     return "billing_charge", True
             if not resolved and last.group("incident"):
