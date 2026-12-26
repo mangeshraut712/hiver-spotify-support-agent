@@ -861,3 +861,18 @@ def test_an_intervening_refund_dates_the_charge_independently_of_a_later_retry()
         assert rule_based_intent(text) == ("other", False), text
         stale = f"Thanks, I was charged twice today. Where is my refund? {receipt} yesterday. My payment failed today. It went through today."
         assert rule_based_intent(stale) == ("billing_charge", True), stale
+
+
+def test_payment_retries_cannot_reverse_duplicate_charges():
+    for retry in ("It went through", "It went through today", "My payment succeeded today"):
+        text = f"Thanks, I was charged twice yesterday and today my payment failed. {retry}."
+        assert rule_based_intent(text) == ("billing_charge", True), text
+        refunded = text.replace("and today", ". I got my refund yesterday. Today")
+        assert rule_based_intent(refunded) == ("other", False), refunded
+
+
+def test_intervening_receipts_do_not_redate_payment_resolutions():
+    for receipt in ("I got it", "My refund arrived"):
+        text = f"Thanks, my payment failed today. Where is my refund? {receipt} today. I was charged twice last week. It was fixed yesterday."
+        assert rule_based_intent(text) == ("billing_charge", True), text
+        assert rule_based_intent(text.replace("fixed yesterday", "fixed today")) == ("other", False)
