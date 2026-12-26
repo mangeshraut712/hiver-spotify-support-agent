@@ -207,24 +207,35 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             # comma or full stop can introduce another billing complaint.
             boundary = r"(?:^|[,.!;:]|\bbut\b|\band\b)\s*"
             general = r"(?:it is |it's |it was |now )?(?:all good|resolved|fixed|sorted)(?: now)?"
-            closing = r"(?:[,.!;]?\s+(?:and )?(?:working again|everything works|thanks|thank you))?[.!]*$"
+            past_time = (
+                r"(?:yesterday(?: morning| afternoon| evening| night)?|"
+                r"earlier(?: today| this morning| this week)?|last week)"
+            )
+            qualifier = rf"(?:\s+(?:{past_time}|today|this morning|just now|for me))?"
+            # Consume only known closers. Free text after a thank-you may be
+            # a new charge or refund request, even in the same sentence.
+            closing = (
+                r"(?:[,.!;]?\s+(?:and )?(?:working again|everything works))?"
+                r"(?:[,.!;]?\s+(?:and )?(?:thanks|thank you)"
+                r"(?: so much| very much| again)?(?: for (?:your |the )?help)?)?"
+                r"[.!]*$"
+            )
             outcome = (
                 boundary
                 + rf"(?:{general}|"
                 r"(?:it |my payment )?(?:went through|succeeded)(?: on retry)?|"
                 r"(?:i )?(?:received|got) (?:a |my |the )?refund|"
-                r"(?:it was|it has been|i was|i have been) refunded|i (?:fixed|resolved) it)"
-                r"(?:\s+(?:yesterday|today|last week|this morning|just now|earlier|for me))?"
-                + closing
+                r"(?:it was|it has been|it's been|i was|i have been|i've been) refunded|"
+                r"i (?:fixed|resolved) it)"
+                + qualifier + closing
             )
             # A previous refund or successful payment is a separate transaction.
             # Only an adjacent general confirmation can qualify a dated incident.
             tail = t[last.end():]
-            historical = last.group("incident") and re.fullmatch(
-                r"\s+(?:yesterday|earlier|last week)" + closing, tail
-            )
+            historical = last.group("incident") and re.fullmatch(r"\s+" + past_time + closing, tail)
+            prefix = t[:last.start()].rstrip(" ,;")
             resolved = re.search(outcome, tail) or (
-                historical and re.search(boundary + general + r"[.!;,]*\s*$", t[:last.start()])
+                historical and re.search(boundary + general + qualifier + closing, prefix)
             )
             if not resolved:
                 return "billing_charge", True

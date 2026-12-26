@@ -279,3 +279,38 @@ def test_only_an_adjacent_general_confirmation_can_resolve_a_past_incident():
         "Thanks, all good now. My payment failed earlier and I need a refund.",
     ):
         assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_billing_resolution_allows_a_polite_signoff():
+    for ending in ("thank you so much", "thanks for your help", "thanks again", "thank you very much"):
+        text = f"Thanks, my payment failed but went through on retry. {ending}!"
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_adjacent_confirmations_share_resolution_qualifiers():
+    for confirmation in ("it's fixed for me", "all good today", "resolved, thanks", "fixed and working again"):
+        text = f"Thanks, {confirmation}. I was charged twice yesterday."
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_historical_billing_incidents_allow_specific_times():
+    for date in ("yesterday morning", "yesterday evening", "earlier today", "earlier this week"):
+        text = f"Thanks, all good now. My payment failed {date}."
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_contracted_refunds_are_explicit_outcomes():
+    for outcome in ("it's been refunded", "I've been refunded", "I’ve been refunded", "it’s been refunded"):
+        text = f"Thanks, I was charged twice but {outcome}."
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_polite_or_dated_context_does_not_hide_new_billing_issues():
+    for text in (
+        "Thanks, I was charged twice but it's been refunded?",
+        "Thanks, my payment failed but it's fixed, thanks for your help. Why am I billed again?",
+        "Thanks, all good now. My payment failed earlier today and I need a refund.",
+        "Thanks, I’ve been refunded. I was charged twice yesterday morning.",
+        "Thanks, it's fixed for me? My payment failed earlier today.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
