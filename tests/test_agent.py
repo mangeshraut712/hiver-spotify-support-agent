@@ -144,6 +144,8 @@ def test_polite_refund_status_questions_get_the_same_billing_reply(monkeypatch):
         "Thanks, I haven't received my refund.",
         "Thank you, but I never got the refund.",
         "Thanks. My refund hasn't arrived.",
+        "Thanks, I have not yet received my refund.",
+        "Thank you, my refund hasn’t yet arrived.",
     ):
         result = agent.run(text)
         assert result.intent == "billing_charge", text

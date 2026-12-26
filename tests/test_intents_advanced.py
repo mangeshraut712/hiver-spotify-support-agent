@@ -1088,3 +1088,21 @@ def test_earlier_dated_report_does_not_replace_a_later_undated_resolution():
                 f"{report} today but {outcome}{suffix}."
             )
             assert rule_based_intent(text) == ("other", False), text
+
+
+def test_refund_status_accepts_yet_before_the_verb_without_losing_the_receipt_date():
+    for text in (
+        "Thanks, I have not yet received my refund.",
+        "Thank you, I haven’t yet gotten the refund.",
+        "Thanks, my refund has not yet arrived.",
+        "Thanks, my refund hasn't yet arrived today. It arrived yesterday.",
+        "Thanks, I've not yet received my refund. It arrived?",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+    for text in (
+        "Thanks, I haven't yet received my refund. It arrived today.",
+        "Thanks, I have not yet received my refund, but now it’s fixed.",
+        "Thank you, my refund has not yet arrived, but I just got it.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text

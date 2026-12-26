@@ -243,9 +243,10 @@ _REPEATED_CHARGE = (
     rf"you {_CHARGE_VERB} (?:me|{_BILLING_TARGET})) (?:twice|again)"
 )
 _FAILED_PAYMENT = r"my payment (?:has )?failed"
+_NOT_ARRIVED = r"(?:(?:has not|hasn't)(?: yet)?|never) arrived"
 _MISSING_RECEIPT = (
     r"i(?: never (?:got|received)| (?:did not|didn't) (?:get|receive)|"
-    r"(?: have not| haven't|'ve not| had not| hadn't) (?:got|gotten|received))"
+    r"(?:(?: have not| haven't|'ve not)(?: yet)?| had not| hadn't) (?:got|gotten|received))"
 )
 
 
@@ -257,7 +258,7 @@ _PLAN_PACKAGE = r"(?:(?:premium )?(?:family|duo|student|individual|subscription)
 _REFUND_EVENT = re.compile(
     r"\b(?:"
     rf"(?P<missing>(?:(?:my|the) {_REFUND_SUBJECT}|it) (?:(?:is|was) (?:still )?missing|"
-    r"(?:has not|hasn't|had not|hadn't|never) arrived)|"
+    rf"(?:{_NOT_ARRIVED}|(?:had not|hadn't) arrived))|"
     rf"{_MISSING_RECEIPT} (?:it|(?:my|the) {_REFUND_SUBJECT}))|"
     rf"(?P<incident>{_REPEATED_CHARGE}|{_FAILED_PAYMENT})|"
     r"(?P<recurrence>it (?:happened|failed) again)|"
@@ -389,7 +390,7 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
         refund_status = (
             rf"(?:where(?: is|'s) my {_REFUND_SUBJECT}|"
             rf"{_MISSING_RECEIPT} (?:my|the) {_REFUND_SUBJECT}|"
-            rf"my {_REFUND_SUBJECT} (?:has not|hasn't|never) arrived)"
+            rf"my {_REFUND_SUBJECT} {_NOT_ARRIVED})"
         )
         followups = list(re.finditer(
             r"(?:^|[.!,;:]|(?<=\?)|\bbut\b|\bhowever\b|"
@@ -407,7 +408,10 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             # Only a closing confirmation describes the final incident. A
             # comma or full stop can introduce another billing complaint.
             boundary = r"(?:^|[,.!;:]|(?<=\?)|\bbut\b|\band\b)\s*"
-            general = r"(?:it is |it's |it was |it has been |it's been |now )?(?:all good|resolved|fixed|sorted)(?: now)?"
+            general = (
+                r"(?:(?:now )?(?:it is |it's )|it was |it has been |it's been |now )?"
+                r"(?:all good|resolved|fixed|sorted)(?: now)?"
+            )
             past_time = _PAST_TIME
             time_label = _BILLING_TIME
             qualifier = rf"(?:\s+(?P<when>{time_label}|for me))?"
