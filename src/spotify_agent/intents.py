@@ -251,7 +251,7 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             # Only a closing confirmation describes the final incident. A
             # comma or full stop can introduce another billing complaint.
             boundary = r"(?:^|[,.!;:]|(?<=\?)|\bbut\b|\band\b)\s*"
-            general = r"(?:it is |it's |it was |now )?(?:all good|resolved|fixed|sorted)(?: now)?"
+            general = r"(?:it is |it's |it was |it has been |it's been |now )?(?:all good|resolved|fixed|sorted)(?: now)?"
             past_time = (
                 r"(?:yesterday(?: morning| afternoon| evening| night)?|"
                 r"earlier(?: today| this morning| this week)?|last week)"
@@ -269,9 +269,9 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             outcome = (
                 boundary
                 + rf"(?:{general}|"
-                r"(?P<payment_success>(?:it |my payment )?(?:went through|succeeded)(?: on retry)?)|"
+                r"(?P<payment_success>(?:then )?(?:it |my payment )?(?:went through|succeeded)(?: on retry)?)|"
                 r"(?:i )?(?:received|got) (?:a |my |the )?refund|"
-                r"(?:it was|it has been|it's been|i was|i have been|i've been) refunded|"
+                r"(?:it was|it has been|it's been|i was|i have been|i've been) refunded(?: in full)?|"
                 r"i (?:fixed|resolved) it)"
                 + qualifier + closing
             )

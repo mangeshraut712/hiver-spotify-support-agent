@@ -475,3 +475,22 @@ def test_observation_can_refer_to_a_newer_billing_period():
         "Thanks, my payment failed according to yesterday's invoice. It succeeded today.",
     ):
         assert rule_based_intent(text) == ("other", False), text
+
+
+def test_completed_retry_full_refund_and_resolution_close_billing_followups():
+    for text in (
+        "Thanks, my payment failed but then it went through on retry.",
+        "Thanks, my payment failed, then it went through on retry.",
+        "Thanks, I was charged twice but it was refunded in full.",
+        "Thanks, I was charged twice and it has been resolved.",
+        "Thanks, my payment failed but it’s been resolved now.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+    for text in (
+        "Thanks, my payment failed but then it went through on retry?",
+        "Thanks, I was charged twice but it was not refunded in full.",
+        "Thanks, I was charged twice but it has been resolved?",
+        "Thanks, I was charged twice but it was refunded in full. You charged me again.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
