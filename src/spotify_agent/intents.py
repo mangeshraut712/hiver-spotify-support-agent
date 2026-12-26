@@ -246,13 +246,13 @@ _MISSING_RECEIPT = (
 # one subject, and the pronoun in a later report follows the last subject.
 _REFUND_SUBJECT = r"refund(?:'s)?(?:[ -](?:delivery|shipment|package|parcel))?"
 _REFUND_EVENT = re.compile(
-    rf"\b(?:(?:{_BILLING_TIME},?\s+)?(?:"
+    r"\b(?:"
     rf"(?P<missing>(?:(?:my|the) {_REFUND_SUBJECT}|it) (?:(?:is|was) (?:still )?missing|"
     r"(?:has not|hasn't|had not|hadn't|never) arrived)|"
     rf"{_MISSING_RECEIPT} (?:it|(?:my|the) {_REFUND_SUBJECT}))|"
-    rf"(?P<incident>{_REPEATED_CHARGE}|{_FAILED_PAYMENT}))|"
+    rf"(?P<incident>{_REPEATED_CHARGE}|{_FAILED_PAYMENT})|"
     rf"(?P<refund>{_REFUND_SUBJECT})|"
-    r"(?P<other>package|parcel|shipment|delivery|(?:my|the|an) order|replacement card|new card|"
+    r"(?P<other>package|parcel|shipment|delivery|(?:my|the|an) order|"
     r"card (?:was |has been )?(?:shipped|mailed|sent|dispatched))"
     r")\b"
 )
@@ -263,8 +263,6 @@ def _billing_outcome_predates_incident(
 ) -> bool:
     """Compare the receipt with the original report and subsequent missing reports."""
     text = re.sub(rf"[ap]\.m\.(?=\s+{time_label}\b)", " ", text)
-    if not refund:
-        return _outcome_predates_clause(text, time_label, outcome)
     # Keep "I checked today's invoice" attached to the incident so the
     # invoice can supply a missing date. A plain bank check stands alone.
     period_check = rf"i (?:checked|noticed|saw|reviewed)\s+{time_label}{_BILLING_PERIOD_SUFFIX}"
@@ -274,26 +272,38 @@ def _billing_outcome_predates_incident(
         rf"\b(?!{period_check})(?=i (?:checked|called|looked)\b)",
         text,
     )
-    refers_to_refund = True
+    refers_to_refund = refund
     for index, clause in enumerate(clauses):
-        # Each report includes its leading date. Stop before the next
-        # report so the two dates cannot be attributed to the same item.
-        events = list(_REFUND_EVENT.finditer(clause))
-        if index == 0:
-            initial = clause[:events[0].start()] if events else clause
-            if _outcome_predates_clause(initial, time_label, outcome):
-                return True
-        for pos, event in enumerate(events):
+        # Keep dates with the event they qualify. A date after a charge
+        # remains its date unless punctuation introduces a new report.
+        start = 0
+        active = index == 0
+        for event in _REFUND_EVENT.finditer(clause):
             if event["other"]:
                 refers_to_refund = False
             elif event["refund"] or "refund" in event[0]:
                 refers_to_refund = True
-            if not (event["incident"] or (event["missing"] and refers_to_refund)):
-                continue
-            start = event.start()
-            end = events[pos + 1].start() if pos + 1 < len(events) else len(clause)
-            if _outcome_predates_clause(clause[start:end], time_label, outcome):
-                return True
+            if event["missing"] or event["incident"]:
+                linked = bool(event["incident"] or refers_to_refund)
+                prefix = clause[start:event.start()]
+                # In "invoice, today, it was missing" the first comma
+                # separates the check from the dated report.
+                boundary = prefix.rstrip().removesuffix(",").rfind(",")
+                previous = prefix[:boundary] if boundary >= 0 else prefix
+                if active and _outcome_predates_clause(previous, time_label, outcome):
+                    return True
+                if boundary >= 0:
+                    start += boundary + 1
+                elif active:
+                    start = event.start()
+                active = linked
+            else:
+                if active and _outcome_predates_clause(clause[start:event.start()], time_label, outcome):
+                    return True
+                start = event.end()
+                active = False
+        if active and _outcome_predates_clause(clause[start:], time_label, outcome):
+            return True
     return False
 
 
@@ -369,6 +379,11 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     match = re.search(outcome, message)
                     if match and match["payment_success"]:
                         return None
+                if not match and incident["refund_status"] and re.search(
+                    r"\bi (?:had not|hadn't|did not|didn't) (?:get|receive|received|gotten) ",
+                    incident["refund_status"],
+                ):
+                    match = re.fullmatch(rf"\s+until (?P<when>{time_label})" + closing, message)
                 if not match and incident["refund_status"]:
                     # Without a sentence boundary, only accept a receipt
                     # immediately after the question. "It" may refer to another item.
@@ -408,7 +423,8 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                         break
                     end = previous.start()
             if not resolved and last.group("incident"):
-                historical = re.fullmatch(rf"\s+({past_time})" + closing, tail)
+                description = f" {last['reported']}{tail}" if last["reported"] else tail
+                historical = re.fullmatch(rf"\s+({past_time})" + closing, description)
                 if historical:
                     prefix = t[:last.start()].rstrip(" ,;")
                     resolved = re.search(boundary + general + qualifier + closing, prefix)

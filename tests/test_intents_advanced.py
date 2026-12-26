@@ -698,3 +698,43 @@ def test_check_time_after_invoice_is_not_a_new_charge_date():
         assert rule_based_intent(text) == ("other", False), text
     text = "Thanks, I was charged twice and I checked last week's invoice yesterday and again today. I got my refund yesterday."
     assert rule_based_intent(text) == ("billing_charge", True)
+
+
+def test_card_qualifier_preserves_charge_date():
+    for card in ("new card", "replacement card"):
+        text = f"Thanks, I was charged twice on my {card} today. I got my refund yesterday."
+        assert rule_based_intent(text) == ("billing_charge", True), text
+        assert rule_based_intent(text.replace("refund yesterday", "refund today")) == ("other", False), text
+
+
+def test_past_missing_receipt_can_end_with_an_explicit_until_date():
+    for text in (
+        "Thanks, I had not received my refund until today.",
+        "Thanks, I hadn't received my refund until yesterday. Thank you!",
+        "Thanks, I didn't get my refund until this morning.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+    for text in (
+        "Thanks, I haven't received my refund until today.",
+        "Thanks, I had not received my refund until today?",
+        "Thanks, I had not received my refund until today. I was charged again.",
+        "Thanks, I was charged twice today. I hadn't received my refund until yesterday.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_historical_confirmation_checks_dates_in_either_position():
+    for report in ("I was charged twice", "my payment failed", "you charged me again"):
+        for historical in (f"Yesterday {report}", f"Yesterday, {report}", f"{report} yesterday"):
+            assert rule_based_intent(f"Thanks, it's fixed today. {historical}.") == ("other", False)
+            assert rule_based_intent(f"Thanks, fixed last week. {historical}.") == ("billing_charge", True)
+
+
+def test_report_dates_survive_context_and_unrelated_pronouns():
+    for text in (
+        "Thanks, where is my refund? Today after work it hadn't arrived. My refund arrived yesterday.",
+        "Thanks, where is my refund? My parcel shipped and I was charged twice today it was missing yesterday. My refund arrived yesterday.",
+        "Thanks, I was charged twice and I checked yesterday's invoice, today after work my payment failed. I got my refund yesterday.",
+        "Thanks, my payment failed and I checked yesterday's invoice, today after work my payment failed. It went through yesterday.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
