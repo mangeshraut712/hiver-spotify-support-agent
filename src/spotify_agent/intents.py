@@ -293,14 +293,15 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     if match and match["payment_success"]:
                         return None
                 if not match and incident["refund_status"]:
-                    # A short receipt must be adjacent to the refund question.
-                    # A later sentence may describe a different item arriving.
-                    receipt = (
-                        r"(?:i (?:just )?(?:got|received) it|(?:it|my refund) (?:has )?(?:now |just )?arrived)"
-                        r"(?: now)?" + qualifier + closing
-                    )
-                    prefix = re.match(rf"(?:\s+(?:yet|{time_label}))?[.,!?;:]*\s*(?:but |and )?", message)
-                    match = re.compile(receipt).match(message, prefix.end())
+                    # An explicit receipt can follow a bank check or other context.
+                    # A pronoun might refer to a different item, so keep it adjacent.
+                    arrived = r" (?:has )?(?:now |just )?arrived"
+                    ending = r"(?: now)?" + qualifier + closing
+                    match = re.search(boundary + "my refund" + arrived + ending, message)
+                    if not match:
+                        receipt = rf"(?:i (?:just )?(?:got|received) it|(?:it|my refund){arrived})" + ending
+                        prefix = re.match(rf"(?:\s+(?:yet|{time_label}))?[.,!?;:]*\s*(?:but |and )?", message)
+                        match = re.compile(receipt).match(message, prefix.end())
                 if match and match["when"] and _billing_outcome_predates_incident(
                     message[:match.start()], time_label, match["when"]
                 ):
