@@ -234,7 +234,12 @@ def _outcome_predates_clause(text: str, time_label: str, outcome: str) -> bool:
     return any(_billing_time_before(outcome, when) for when in events or periods)
 
 
-_REPEATED_CHARGE = r"(?:i(?: was| got| have been|'ve been) charged|you charged me) (?:twice|again)"
+_BILLING_TARGET = r"(?:my|the) (?:(?:credit |debit |replacement |new )?card|(?:bank )?account)"
+_REPEATED_CHARGE = (
+    r"(?:i(?: was| got| have been|'ve been) charged|"
+    rf"{_BILLING_TARGET} (?:was|got|has been) charged|"
+    rf"you charged (?:me|{_BILLING_TARGET})) (?:twice|again)"
+)
 _FAILED_PAYMENT = r"my payment (?:has )?failed"
 _MISSING_RECEIPT = (
     r"i(?: never (?:got|received)| (?:did not|didn't) (?:get|receive)|"

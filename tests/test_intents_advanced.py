@@ -802,3 +802,18 @@ def test_order_qualifiers_keep_dates_across_billing_details():
         for observation in ("checking on my order", "then checked on my order", "while waiting for delivery"):
             text = f"Thanks, {report} last week {observation} today. {outcome} yesterday."
             assert rule_based_intent(text) == ("other", False), text
+
+
+def test_a_newer_card_charge_survives_an_older_refund():
+    for charge in (
+        "my card was charged again", "my debit card got charged twice",
+        "my credit card has been charged again", "my bank account was charged twice",
+        "you charged my card again",
+    ):
+        for prefix in ("Thanks, ", "Thanks, I was charged twice last week and ", "Thanks, where is my refund? "):
+            text = f"{prefix}{charge} today. I got my refund yesterday."
+            assert rule_based_intent(text) == ("billing_charge", True), text
+            assert rule_based_intent(text.replace("refund yesterday", "refund today")) == ("other", False), text
+    for unrelated in ("my card was mailed", "my replacement card was shipped", "my phone was charged again"):
+        text = f"Thanks, I was charged twice last week and {unrelated} today. I got my refund yesterday."
+        assert rule_based_intent(text) == ("other", False), text
