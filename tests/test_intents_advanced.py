@@ -1117,3 +1117,16 @@ def test_refund_status_accepts_yet_before_the_verb_without_losing_the_receipt_da
         "Thank you, my refund has not yet arrived, but I just got it.",
     ):
         assert rule_based_intent(text) == ("other", False), text
+
+
+def test_successful_retry_and_refund_keep_their_dates_in_either_order():
+    history = " My payment failed last week. It went through last week."
+    for first, second in (("today", "yesterday"), ("yesterday", "today")):
+        retry = f"It went through {first}"
+        receipt = f"I got my refund {second}"
+        for pair in (f"{retry} and {receipt}", f"{receipt} and {retry}"):
+            for report, date in (("my payment failed", first), ("I was charged twice", second)):
+                text = f"Thanks, {report} today. {pair}."
+                expected = ("other", False) if date == "today" else ("billing_charge", True)
+                assert rule_based_intent(text) == expected, text
+                assert rule_based_intent(text + history) == expected, text

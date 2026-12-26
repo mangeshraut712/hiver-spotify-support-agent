@@ -521,7 +521,15 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 prior_tail = t[previous.end():end].rstrip()
                 end = previous.start()
                 ending = re.search(outcome, prior_tail)
-                settled = closing_outcome(previous, prior_tail, ending)
+                # A receipt and a retry may appear in either order. Check the
+                # failure against the retry and the charge against the receipt.
+                retry = ending if ending and ending["payment_success"] else None
+                if ending and not retry and not ending["general"]:
+                    preceding = re.search(outcome, prior_tail[:ending.start()].rstrip(" ,;:"))
+                    if preceding and preceding["payment_success"]:
+                        retry = preceding
+                relevant = retry if previous["failed_payment"] and retry else ending
+                settled = closing_outcome(previous, prior_tail, relevant)
                 if previous is last:
                     if not settled:
                         return "billing_charge", True
@@ -530,13 +538,16 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     # Reports need not be in chronological order. Keep the
                     # newest comparable date within each kind of outcome.
                     receipt = settled
-                    if ending and ending["payment_success"]:
-                        date = retry_date(ending, settled)
+                    if retry:
+                        date = retry_date(retry, settled)
                         if not has_retry or newer(date, payment_date):
                             payment_date = date
                         has_retry = True
                         if previous["failed_payment"]:
-                            receipt = charge_outcome(prior_tail[:ending.start()].rstrip(" ,;:"))
+                            receipt = (
+                                charge_outcome(prior_tail[:retry.start()].rstrip(" ,;:"))
+                                if retry is ending else ending
+                            )
                     if receipt:
                         date = receipt["when"]
                         # General confirmations can cover a failed payment in
