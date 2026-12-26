@@ -197,6 +197,21 @@ def _billing_time_before(first: str, second: str) -> bool:
     }
 
 
+def _billing_outcome_predates_incident(text: str, time_label: str, outcome: str) -> bool:
+    """Compare linked incidents, using the billing period only if no event date is given."""
+    text = re.sub(rf"[ap]\.m\.(?=\s+{time_label}\b)", " ", text)
+    # Keep "yesterday, and again today" together, but stop at "I checked today".
+    linked = rf"\s*(?:(?:and|but)\s+)?(?:(?:again|only)\s+)?{time_label}\b"
+    clause = re.split(rf"[.!?;]|,(?!{linked})", text, maxsplit=1)[0]
+    events, periods = [], []
+    for date in re.finditer(rf"\b{time_label}\b", clause):
+        if clause[date.end():].startswith("'s") or re.search(r"\bfor\s+(?:the\s+)?$", clause[:date.start()]):
+            periods.append(date[0])
+        else:
+            events.append(date[0])
+    return any(_billing_time_before(outcome, when) for when in events or periods)
+
+
 def rule_based_intent(text: str) -> tuple[str, bool]:
     """Stronger regex rules for the agent. Returns (intent, escalate_hint)."""
     t = _fold_apostrophes(str(text if text is not None else "")).lower()
@@ -262,20 +277,7 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 if not resolved or resolved["payment_success"]:
                     return "billing_charge", True
             if resolved and resolved["when"]:
-                # Keep a date immediately after a clock abbreviation or comma,
-                # but stop before another clause ("I checked today").
-                incident_text = re.sub(
-                    rf"[ap]\.m\.(?=\s+{time_label}\b)", " ", tail[:resolved.start()]
-                )
-                clause = re.split(rf"[.!?;]|,(?!\s*{time_label}\b)", incident_text, maxsplit=1)[0]
-                # A billing period ("for last week's invoice") isn't the event date.
-                dates = re.finditer(rf"\b{time_label}\b", clause)
-                when = next((
-                    date[0] for date in dates
-                    if not clause[date.end():].startswith("'s")
-                    and not re.search(r"\bfor\s+(?:the\s+)?$", clause[:date.start()])
-                ), None)
-                if when and _billing_time_before(resolved["when"], when):
+                if _billing_outcome_predates_incident(tail[:resolved.start()], time_label, resolved["when"]):
                     return "billing_charge", True
             if not resolved and last.group("incident"):
                 historical = re.fullmatch(rf"\s+({past_time})" + closing, tail)

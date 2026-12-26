@@ -430,3 +430,21 @@ def test_incident_dates_exclude_invoice_periods_and_later_clauses():
         "Thanks, my payment failed at 9 a.m. I checked today. It went through yesterday.",
     ):
         assert rule_based_intent(text) == ("other", False), text
+
+
+def test_refund_must_cover_the_latest_linked_billing_event():
+    for text in (
+        "Thanks, I was charged twice for today's renewal. I got a refund yesterday.",
+        "Thanks, my payment failed for today. It went through yesterday.",
+        "Thanks, my payment failed yesterday, and again today. It went through yesterday.",
+        "Thanks, my payment failed, but only today. It succeeded last week.",
+        "Thanks, my payment failed last week and today. It went through yesterday.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+    for text in (
+        "Thanks, my payment failed yesterday, and I checked today. It went through yesterday.",
+        "Thanks, my payment failed for yesterday's renewal. It went through today.",
+        "Thanks, I was charged twice for today's invoice yesterday. I got a refund yesterday.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
