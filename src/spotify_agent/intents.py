@@ -282,30 +282,46 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 r"i (?:fixed|resolved) it)"
                 + qualifier + closing
             )
-            # A previous refund or successful payment is a separate transaction.
-            # Only an adjacent general confirmation can qualify a dated incident.
+
+            def closing_outcome(incident: re.Match, message: str) -> re.Match | None:
+                match = re.search(outcome, message)
+                if match and match["payment_success"] and not incident["failed_payment"]:
+                    # Payment success alone cannot reverse a charge. Look for
+                    # a separate confirmation just before that payment.
+                    message = message[:match.start()].rstrip(" ,;:")
+                    match = re.search(outcome, message)
+                    if match and match["payment_success"]:
+                        return None
+                if not match and incident["refund_status"]:
+                    # A short receipt must be adjacent to the refund question.
+                    # A later sentence may describe a different item arriving.
+                    receipt = (
+                        r"(?:i (?:just )?(?:got|received) it|(?:it|my refund) (?:has )?(?:now |just )?arrived)"
+                        r"(?: now)?" + qualifier + closing
+                    )
+                    prefix = re.match(rf"(?:\s+(?:yet|{time_label}))?[.,!?;:]*\s*(?:but |and )?", message)
+                    match = re.compile(receipt).match(message, prefix.end())
+                if match and match["when"] and _billing_outcome_predates_incident(
+                    message[:match.start()], time_label, match["when"]
+                ):
+                    return None
+                return match
+
             tail = t[last.end():]
-            resolved = re.search(outcome, tail)
-            # A successful payment does not reverse a charge or issue a refund.
-            if resolved and resolved["payment_success"] and not last["failed_payment"]:
-                # Check for a separate refund or fix immediately before the
-                # successful payment, retaining its own date for comparison.
-                before_payment = tail[:resolved.start()].rstrip(" ,;:")
-                resolved = re.search(outcome, before_payment)
-                if not resolved or resolved["payment_success"]:
-                    return "billing_charge", True
-            if last["refund_status"] and not resolved:
-                # A short receipt must refer to this refund. A later sentence
-                # about a different item arriving cannot close the complaint.
-                receipt = (
-                    r"(?:i (?:just )?(?:got|received) it|(?:it|my refund) (?:has )?(?:now |just )?arrived)"
-                    r"(?: now)?" + qualifier + closing
-                )
-                prefix = re.match(rf"(?:\s+(?:yet|{time_label}))?[.,!?;:]*\s*(?:but |and )?", tail)
-                resolved = re.compile(receipt).match(tail, prefix.end())
-            if resolved and resolved["when"]:
-                if _billing_outcome_predates_incident(tail[:resolved.start()], time_label, resolved["when"]):
-                    return "billing_charge", True
+            resolved = closing_outcome(last, tail)
+            if resolved and resolved["when"] and last["refund_status"]:
+                # A chain of refund questions does not reset the date of the
+                # underlying charge. Stop at an independently resolved issue.
+                end = last.start()
+                for previous in reversed(followups[:-1]):
+                    prior_tail = t[previous.end():end]
+                    if closing_outcome(previous, prior_tail):
+                        break
+                    if _billing_outcome_predates_incident(prior_tail, time_label, resolved["when"]):
+                        return "billing_charge", True
+                    if not previous["refund_status"]:
+                        break
+                    end = previous.start()
             if not resolved and last.group("incident"):
                 historical = re.fullmatch(rf"\s+({past_time})" + closing, tail)
                 if historical:

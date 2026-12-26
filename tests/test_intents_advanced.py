@@ -522,3 +522,23 @@ def test_refund_status_distinguishes_receipt_from_an_open_question():
         "Thanks, my refund hadn't arrived, but I received my refund.",
     ):
         assert rule_based_intent(text) == ("other", False), text
+
+
+def test_refund_question_keeps_the_date_of_the_unresolved_charge():
+    for text in (
+        "Thanks, I was charged twice today. Where is my refund? I got it yesterday.",
+        "Thanks, I was charged twice today. My payment went through. Where is my refund? I got it yesterday.",
+        "Thanks, I was charged twice today. Where is my refund? My refund has not arrived. I got it yesterday.",
+        "Thanks, I was charged twice today. I got my refund yesterday. Where is my refund? I got it yesterday.",
+        "Thanks, I was charged twice today. My refund has not arrived. I got my refund yesterday.",
+        "Thanks, my payment failed today. Where is my refund? I received my refund last week.",
+        "Thanks, I was charged twice this morning. Where is my refund? It arrived yesterday and my payment succeeded.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+    for text in (
+        "Thanks, I was charged twice yesterday. Where is my refund? I got it today.",
+        "Thanks, I was charged twice today. It was refunded. Where is my refund? I got it yesterday.",
+        "Thanks, where is my refund? It arrived today and my payment went through.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
