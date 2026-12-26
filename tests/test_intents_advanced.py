@@ -334,3 +334,28 @@ def test_newer_confirmation_or_explicit_outcome_can_resolve_a_past_incident():
         "Thanks, I was charged twice last week but received my refund yesterday.",
     ):
         assert rule_based_intent(text) == ("other", False), text
+
+
+def test_trailing_outcome_must_not_predate_the_new_billing_incident():
+    for text in (
+        "Thanks, my payment failed today. It went through yesterday.",
+        "Thanks, you charged me again this morning. I got my refund last week.",
+        "Thanks, my payment failed yesterday evening. It went through yesterday morning.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+    for text in (
+        "Thanks, my payment failed yesterday. It went through today.",
+        "Thanks, my payment failed yesterday morning. It went through yesterday evening.",
+        "Thanks, my payment failed today but it went through on retry today.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text
+
+
+def test_dated_confirmation_before_an_older_incident_in_the_message():
+    for text in (
+        "Thanks, fixed yesterday. My payment failed last week.",
+        "Thanks, sorted today. I was charged twice earlier this week.",
+        "Thanks, resolved yesterday evening. My payment failed yesterday morning.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text

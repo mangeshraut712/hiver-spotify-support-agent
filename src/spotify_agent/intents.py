@@ -178,6 +178,27 @@ def keyword_intent(text: str) -> str:
     return "other"
 
 
+def _billing_time_before(first: str, second: str) -> bool:
+    """Compare relative dates only when their order is clear."""
+    if first == second or "for me" in (first, second):
+        return False
+    if second == "just now":
+        return True
+    if "earlier" in (first, second) or first == "just now":
+        return False
+    if first == "last week":
+        return True
+    if first.startswith("yesterday") and second.startswith("yesterday"):
+        parts = ["morning", "afternoon", "evening", "night"]
+        a, b = first.split()[-1], second.split()[-1]
+        return a in parts and b in parts and parts.index(a) < parts.index(b)
+    if first == "earlier this week":
+        return second == "today"
+    return first.startswith("yesterday") and second in {
+        "today", "this morning", "earlier today", "earlier this morning",
+    }
+
+
 def rule_based_intent(text: str) -> tuple[str, bool]:
     """Stronger regex rules for the agent. Returns (intent, escalate_hint)."""
     t = _fold_apostrophes(str(text if text is not None else "")).lower()
@@ -211,7 +232,8 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 r"(?:yesterday(?: morning| afternoon| evening| night)?|"
                 r"earlier(?: today| this morning| this week)?|last week)"
             )
-            qualifier = rf"(?:\s+(?:{past_time}|today|this morning|just now|for me))?"
+            time_label = rf"(?:{past_time}|today|this morning|just now)"
+            qualifier = rf"(?:\s+(?P<when>{time_label}|for me))?"
             # Consume only known closers. Free text after a thank-you may be
             # a new charge or refund request, even in the same sentence.
             closing = (
@@ -233,19 +255,19 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             # Only an adjacent general confirmation can qualify a dated incident.
             tail = t[last.end():]
             resolved = re.search(outcome, tail)
+            if resolved and resolved["when"]:
+                # A prior payment success may be mentioned after today's failure.
+                dated = re.match(rf"\s+({time_label})\b", tail)
+                if dated and _billing_time_before(resolved["when"], dated[1]):
+                    return "billing_charge", True
             if not resolved and last.group("incident"):
                 historical = re.fullmatch(rf"\s+({past_time})" + closing, tail)
                 if historical:
-                    # A dated confirmation must clearly follow the incident.
-                    # "Earlier" alone can be more recent than "this morning".
-                    prior_day = historical[1].startswith(("yesterday", "last week"))
-                    current = r"just now|for me"
-                    if prior_day:
-                        current += r"|today|this morning"
                     prefix = t[:last.start()].rstrip(" ,;")
-                    resolved = re.search(
-                        boundary + general + rf"(?:\s+(?:{current}))?" + closing, prefix
-                    )
+                    resolved = re.search(boundary + general + qualifier + closing, prefix)
+                    if resolved and resolved["when"] not in (None, "for me"):
+                        if not _billing_time_before(historical[1], resolved["when"]):
+                            return "billing_charge", True
             if not resolved:
                 return "billing_charge", True
         if not re.search(r"\bstill\b|please help|can't|cannot|need (help|to)", t):
