@@ -1023,3 +1023,24 @@ def test_repeated_payment_failures_keep_their_retry_before_an_unrelated_refund()
         assert rule_based_intent(separate + history) == ("billing_charge", True)
         earlier = f"Thanks, my payment failed today. My payment failed again yesterday but {retry} yesterday."
         assert rule_based_intent(earlier + " I was charged twice today. I got my refund today.") == ("billing_charge", True)
+
+
+def test_settled_reports_retain_the_latest_compatible_resolution():
+    for report, outcome in (("I was charged twice", "I got my refund"), ("my payment failed", "it went through")):
+        for first, second in (("today", "last week"), ("last week", "today")):
+            text = (
+                f"Thanks, {report} yesterday. {report} {first} but {outcome} {first}. "
+                f"{report} {second}. {outcome} {second}."
+            )
+            assert rule_based_intent(text) == ("other", False), text
+            stale = text.replace("yesterday", "just now")
+            assert rule_based_intent(stale) == ("billing_charge", True), stale
+
+
+def test_intervening_refund_can_settle_a_charge_before_a_separate_retry():
+    text = (
+        "Thanks, I was charged twice yesterday. I was charged twice today but I got my refund today. "
+        "My payment failed last week. It went through last week."
+    )
+    assert rule_based_intent(text) == ("other", False)
+    assert rule_based_intent(text.replace("twice yesterday", "twice just now")) == ("billing_charge", True)

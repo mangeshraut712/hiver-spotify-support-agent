@@ -486,50 +486,54 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 # never a date from a separate report later in the message.
                 return retry["when"] if retry["when"] not in (None, "for me") else settlement["when"]
 
-            tail = t[last.end():]
-            terminal = re.search(outcome, tail)
-            resolved = closing_outcome(last, tail, terminal)
-            if resolved and len(followups) > 1:
-                # A receipt and a successful retry can close different reports.
-                # Compare each report with its own outcome, skipping settled
-                # incidents without losing track of earlier unresolved ones.
-                payment_date = resolved["when"]
-                charge_resolution = resolved
-                if terminal and terminal["payment_success"]:
-                    payment_date = retry_date(terminal, resolved)
-                    if last["failed_payment"]:
-                        charge_resolution = charge_outcome(tail[:terminal.start()].rstrip(" ,;:"))
-                end = last.start()
-                for previous in reversed(followups[:-1]):
-                    prior_tail = t[previous.end():end].rstrip()
-                    end = previous.start()
-                    ending = re.search(outcome, prior_tail)
-                    settled = closing_outcome(previous, prior_tail, ending)
-                    if settled:
-                        # A retry can settle several failed attempts, even when
-                        # a separate refund appears later in the message.
-                        if ending and ending["payment_success"]:
-                            payment_date = retry_date(ending, settled)
-                        # A refund follow-up closes the underlying charge at
-                        # the receipt date, regardless of a later payment retry.
-                        if not previous["incident"]:
-                            charge_resolution = settled
-                        continue
-                    if previous["failed_payment"]:
-                        when = payment_date
-                    elif charge_resolution:
-                        when = charge_resolution["when"]
-                    else:
+            def older(candidate: str | None, current: str | None) -> bool:
+                return bool(candidate and current and _billing_time_before(candidate, current))
+
+            # Visit reports backwards so only subsequent outcomes can settle
+            # an earlier report. A retry takes precedence over a fallback date.
+            end = len(t)
+            charge_resolution = None
+            payment_date = None
+            has_retry = False
+            for previous in reversed(followups):
+                prior_tail = t[previous.end():end].rstrip()
+                end = previous.start()
+                ending = re.search(outcome, prior_tail)
+                settled = closing_outcome(previous, prior_tail, ending)
+                if previous is last:
+                    if not settled:
                         return "billing_charge", True
-                    if not when:
-                        continue
-                    if _billing_outcome_predates_incident(
-                        prior_tail, time_label, when, reported=previous["reported"],
-                        refund=bool(previous["refund_status"]),
-                    ):
-                        return "billing_charge", True
-            if not resolved:
-                return "billing_charge", True
+                    payment_date = settled["when"]
+                if settled:
+                    # Reports need not be in chronological order. Keep the
+                    # newest comparable date within each kind of outcome.
+                    receipt = settled
+                    if ending and ending["payment_success"]:
+                        date = retry_date(ending, settled)
+                        if not has_retry or not older(date, payment_date):
+                            payment_date = date
+                        has_retry = True
+                        if previous["failed_payment"]:
+                            receipt = charge_outcome(prior_tail[:ending.start()].rstrip(" ,;:"))
+                    if receipt:
+                        date = receipt["when"]
+                        current = charge_resolution and charge_resolution["when"]
+                        if not older(date, current):
+                            charge_resolution = receipt
+                    continue
+                if previous["failed_payment"]:
+                    when = payment_date
+                elif charge_resolution:
+                    when = charge_resolution["when"]
+                else:
+                    return "billing_charge", True
+                if not when:
+                    continue
+                if _billing_outcome_predates_incident(
+                    prior_tail, time_label, when, reported=previous["reported"],
+                    refund=bool(previous["refund_status"]),
+                ):
+                    return "billing_charge", True
         # Without a billing follow-up, preserve the original gratitude check.
         if (followups or gratitude.search(t.strip())) and not re.search(
             r"\bstill\b|please help|can't|cannot|need (help|to)", t
