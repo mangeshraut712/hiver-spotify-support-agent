@@ -1193,3 +1193,18 @@ def test_stale_retry_can_be_followed_by_a_current_payment_fix():
                 assert rule_based_intent(prefix + stale) == ("billing_charge", True), stale
                 receipt = text.replace(confirmation, "I got my refund")
                 assert rule_based_intent(prefix + receipt) == ("billing_charge", True), receipt
+
+
+def test_stale_retry_does_not_give_a_general_confirmation_retry_priority():
+    current = "My payment failed today. It's fixed today."
+    for retry in ("it went through", "my payment succeeded"):
+        history = f"My payment failed yesterday. {retry} last week and it's fixed yesterday."
+        for pair in ((current, history), (history, current)):
+            reports = " ".join(pair)
+            assert rule_based_intent(f"Thanks, my payment failed today. {reports}") == ("other", False)
+            assert rule_based_intent(f"Thanks, my payment failed just now. {reports}") == ("billing_charge", True)
+
+        for suffix in ("", " for me"):
+            earlier = history.replace("fixed yesterday", f"fixed{suffix}")
+            text = f"Thanks, my payment failed just now. {earlier} {current}"
+            assert rule_based_intent(text) == ("billing_charge", True), text

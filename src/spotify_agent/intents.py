@@ -564,6 +564,9 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 # An old retry cannot settle a newer failure. A subsequent
                 # confirmation for this failure can, even if a refund cannot.
                 if not settled and previous["failed_payment"] and retry and ending and ending["general"]:
+                    # Only the confirmation settled this report. The stale
+                    # retry must not outrank other dated confirmations.
+                    retry = None
                     settled = closing_outcome(previous, prior_tail, ending)
                 if previous is last:
                     if not settled:
@@ -574,7 +577,7 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     # newest comparable date within each kind of outcome.
                     receipt = settled
                     if retry:
-                        date = settled["when"] if previous["failed_payment"] else retry_date(retry, settled)
+                        date = retry_date(retry, settled)
                         if not has_retry or newer(date, payment_date):
                             payment_date = date
                         has_retry = True
