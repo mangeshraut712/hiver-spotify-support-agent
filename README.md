@@ -21,7 +21,9 @@ This is a **prototype support agent for SpotifyCares-style Twitter support**, no
 
 Screenshots are from a real local run on 21 September 2026. Compose-mode used the bundled 40-pair sample index (no Kaggle download, no API key). Replay used checked-in predictions only. See [docs/screenshots/README.md](docs/screenshots/README.md).
 
-Compare a playback question with a billing dispute. Try “Thanks! Where is my refund?” and “Thanks for the refund” to compare an open billing issue with a resolved one. Line breaks and extra spaces within a polite refund question or receipt confirmation do not change its routing. When a report gives both an incident date and an invoice period, the agent compares the refund date with the incident date. Evaluation labels are automated, so treat the scores as exploratory.
+Compare a playback question with a billing dispute. Try “Thanks! Where is my refund?” and “Thanks for the refund” to compare an open billing issue with a resolved one. Evaluation labels are automated, so treat the scores as exploratory.
+
+Line breaks and extra spaces within a polite refund question or receipt confirmation do not change its routing. When a report gives both an incident date and an invoice period, the agent compares the refund date with the incident date. A successful payment retry and a refund receipt can settle different reports in the same message.
 
 [Intent definitions](src/spotify_agent/intents.py) · [Decision log](DECISION_LOG.md) · [Readiness notes](READINESS.md)
 

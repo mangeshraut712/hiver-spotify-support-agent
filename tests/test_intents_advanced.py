@@ -966,3 +966,24 @@ def test_leading_date_applies_only_to_its_own_billing_report():
         assert rule_based_intent(f"{opening} {tail}") == ("other", False), tail
     repeated = f"{opening} It happened again today. My refund arrived yesterday."
     assert rule_based_intent(repeated) == ("billing_charge", True)
+
+
+def test_intervening_retry_keeps_its_date_after_a_separate_charge_is_resolved():
+    for receipt in ("My refund arrived", "I received my refund", "I got it"):
+        for retry in ("my payment went through", "my payment succeeded", "it went through on retry"):
+            opening = f"Thanks, my payment failed today. Where is my refund? {receipt} yesterday and {retry}"
+            text = f"{opening} today. I was charged twice last week. I got my refund last week."
+            assert rule_based_intent(text) == ("other", False), text
+            stale = f"{opening} yesterday. I was charged twice last week. I got my refund today."
+            assert rule_based_intent(stale) == ("billing_charge", True), stale
+            charge = text.replace("my payment failed", "I was charged twice")
+            assert rule_based_intent(charge) == ("billing_charge", True), charge
+
+
+def test_undated_retry_uses_the_same_context_before_a_historical_charge():
+    for qualifier in ("", " for me"):
+        text = f"Thanks, my payment failed today. Where is my refund? My refund arrived yesterday and it went through{qualifier}."
+        historical = " I was charged twice last week. I got my refund today."
+        assert rule_based_intent(text + historical) == ("billing_charge", True)
+        current = text.replace("arrived yesterday", "arrived today")
+        assert rule_based_intent(current + historical.replace("today", "last week")) == ("other", False)

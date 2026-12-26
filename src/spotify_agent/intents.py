@@ -434,8 +434,9 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 match = re.search(outcome, message)
                 return match if match and not match["payment_success"] else None
 
-            def closing_outcome(incident: re.Match, message: str) -> re.Match | None:
-                match = re.search(outcome, message)
+            def closing_outcome(
+                incident: re.Match, message: str, match: re.Match | None
+            ) -> re.Match | None:
                 if match and match["payment_success"] and not incident["failed_payment"]:
                     message = message[:match.start()].rstrip(" ,;:")
                     match = charge_outcome(message)
@@ -473,26 +474,35 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     return None
                 return match
 
+            def retry_date(retry: re.Match, settlement: re.Match) -> str | None:
+                # An undated retry inherits the accompanying resolution date,
+                # never a date from a separate report later in the message.
+                return retry["when"] if retry["when"] not in (None, "for me") else settlement["when"]
+
             tail = t[last.end():]
-            resolved = closing_outcome(last, tail)
+            terminal = re.search(outcome, tail)
+            resolved = closing_outcome(last, tail, terminal)
             if resolved and len(followups) > 1:
                 # A receipt and a successful retry can close different reports.
                 # Compare each report with its own outcome, skipping settled
                 # incidents without losing track of earlier unresolved ones.
-                terminal = re.search(outcome, tail)
                 payment_date = resolved["when"]
                 charge_resolution = resolved
                 if terminal and terminal["payment_success"]:
-                    if terminal["when"] not in (None, "for me"):
-                        payment_date = terminal["when"]
+                    payment_date = retry_date(terminal, resolved)
                     if last["failed_payment"]:
                         charge_resolution = charge_outcome(tail[:terminal.start()].rstrip(" ,;:"))
                 end = last.start()
                 for previous in reversed(followups[:-1]):
                     prior_tail = t[previous.end():end].rstrip()
                     end = previous.start()
-                    settled = closing_outcome(previous, prior_tail)
+                    ending = re.search(outcome, prior_tail)
+                    settled = closing_outcome(previous, prior_tail, ending)
                     if settled:
+                        # A retry paired with a receipt belongs to the preceding
+                        # payment failure, not to the charge that was refunded.
+                        if ending and ending["payment_success"] and not previous["failed_payment"]:
+                            payment_date = retry_date(ending, settled)
                         # A refund follow-up closes the underlying charge at
                         # the receipt date, regardless of a later payment retry.
                         if not previous["incident"]:
