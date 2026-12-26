@@ -239,10 +239,17 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
         t = t.strip()
         # A polite opening can precede a new charge or a direct refund request.
         # Keep question marks in the preceding text when checking for resolution.
+        refund_status = (
+            r"(?:where(?: is|'s) my refund|"
+            r"i(?: never (?:got|received)| (?:did not|didn't) get|"
+            r"(?: have not| haven't|'ve not) received) (?:my|the) refund|"
+            r"my refund (?:has not|hasn't|never) arrived)"
+        )
         followups = list(re.finditer(
             r"(?:^|[.!,;:]|(?<=\?)|\bbut\b|\bhowever\b)\s*"
             r"(?:(?P<incident>(?:i(?: was| got| have been|'ve been) charged|you charged me) (?:twice|again)|"
             r"(?P<failed_payment>my payment (?:has )?failed))|"
+            rf"(?P<refund_status>(?:(?:thanks|thank you)\s+)?{refund_status})|"
             r"(?:can|could|how do) i (?:please )?(?:get|request) (?:a |my )?(?:full )?refund)\b",
             t,
         ))
@@ -287,6 +294,15 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 resolved = re.search(outcome, before_payment)
                 if not resolved or resolved["payment_success"]:
                     return "billing_charge", True
+            if last["refund_status"] and not resolved:
+                # A short receipt must refer to this refund. A later sentence
+                # about a different item arriving cannot close the complaint.
+                receipt = (
+                    r"(?:i (?:just )?(?:got|received) it|(?:it|my refund) (?:has )?(?:now |just )?arrived)"
+                    r"(?: now)?" + qualifier + closing
+                )
+                prefix = re.match(rf"(?:\s+(?:yet|{time_label}))?[.,!?;:]*\s*(?:but |and )?", tail)
+                resolved = re.compile(receipt).match(tail, prefix.end())
             if resolved and resolved["when"]:
                 if _billing_outcome_predates_incident(tail[:resolved.start()], time_label, resolved["when"]):
                     return "billing_charge", True

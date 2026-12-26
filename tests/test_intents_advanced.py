@@ -494,3 +494,31 @@ def test_completed_retry_full_refund_and_resolution_close_billing_followups():
         "Thanks, I was charged twice but it was refunded in full. You charged me again.",
     ):
         assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_refund_status_distinguishes_receipt_from_an_open_question():
+    for text in (
+        "Thanks, I have not received the refund.",
+        "Thanks where’s my refund?",
+        "Thank you I’ve not received my refund.",
+        "Thanks, I never got the refund. My new card shipped. It arrived.",
+        "Thanks, my payment failed. It arrived.",
+        "Thanks, I didn't get my refund today. It arrived yesterday.",
+        "Thanks, I didn’t get my refund.",
+        "Thanks, my refund has not arrived yet.",
+        "Thanks, where is my refund? My payment went through.",
+        "Thanks, I never got my refund. Has it arrived?",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+    for text in (
+        "Thanks for the refund!",
+        "Thank you for explaining where my refund is.",
+        "Thanks, I haven't received my refund yet, but it's fixed now.",
+        "Thanks, where is my refund? I got it now.",
+        "Thanks, where is my refund? I just got it.",
+        "Thanks, my refund hasn't arrived. It has now arrived.",
+        "Thanks, I never got the refund yesterday but it arrived today.",
+        "Thanks, my refund hadn't arrived, but I received my refund.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text

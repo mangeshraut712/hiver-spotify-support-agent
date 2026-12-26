@@ -130,3 +130,22 @@ def test_llm_escalation_without_a_usable_draft_recomposes_for_escalate(monkeypat
     assert output.decision == "escalate"
     assert output.reply == agent_mod.compose_reply("other", "my playlist vanished", [historical], "escalate")
     assert output.reply != historical.brand_reply_text
+
+
+def test_polite_refund_status_questions_get_the_same_billing_reply(monkeypatch):
+    monkeypatch.setenv("AGENT_REPLY_MODE", "compose")
+    agent = SupportAgent(_StubRetriever())
+    direct = agent.run("Where is my refund?")
+    assert direct.intent == "billing_charge"
+    assert "refund" in direct.reply.lower()
+    for text in (
+        "Thanks! Where is my refund?",
+        "Thank you for replying, but where’s my refund?",
+        "Thanks, I haven't received my refund.",
+        "Thank you, but I never got the refund.",
+        "Thanks. My refund hasn't arrived.",
+    ):
+        result = agent.run(text)
+        assert result.intent == "billing_charge", text
+        assert result.decision == "escalate", text
+        assert result.reply == direct.reply, text
