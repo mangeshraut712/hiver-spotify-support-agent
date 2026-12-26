@@ -191,6 +191,19 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
         r"you('re| are) (a )?lifesaver|all good now",
         t.strip(),
     ):
+        # A polite opening can precede a new charge or a direct refund request.
+        billing_followup = re.search(
+            r"(?:^|[.!?,;:]|\bbut\b|\bhowever\b)\s*"
+            r"(?:(?:i (?:was|got|have been) charged|you charged me) (?:twice|again)|"
+            r"my payment (?:has )?failed|"
+            r"(?:can|could|how do) i (?:get|request) (?:a |my )?refund)\b",
+            t,
+        )
+        if billing_followup and not re.search(
+            r"\b(?:all good now|resolved now|fixed now|sorted now)\b",
+            t[billing_followup.end():],
+        ):
+            return "billing_charge", True
         if not re.search(r"\bstill\b|please help|can't|cannot|need (help|to)", t):
             return "other", False
 

@@ -180,3 +180,22 @@ def test_download_guidance_distinguishes_deliberate_skips_from_symptoms():
     ):
         assert rule_based_intent(text) == ("feature_howto", False), text
     assert rule_based_intent("How do I stop tracks skipping offline?")[0] == "playback_bug"
+
+
+def test_polite_followup_keeps_an_unresolved_billing_issue():
+    for text in (
+        "Thanks for replying, but I was charged twice.",
+        "Thank you! Can I get a refund?",
+        "Thanks, my payment failed again.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True)
+
+
+def test_resolved_billing_thanks_stay_resolved():
+    for text in (
+        "Thanks for the refund!",
+        "Thank you for explaining why my payment failed.",
+        "Thank you for fixing the double charge.",
+        "Thanks, I was charged twice but it's all good now.",
+    ):
+        assert rule_based_intent(text) == ("other", False)
