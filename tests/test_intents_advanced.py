@@ -937,3 +937,7 @@ def test_a_later_billing_report_keeps_its_own_date():
         assert rule_based_intent(text.replace("refund yesterday", "refund today")) == ("other", False)
     text = "Thanks, I was charged twice last week and I checked my bill today. I got my refund yesterday."
     assert rule_based_intent(text) == ("other", False)
+
+
+def test_billing_whitespace_handling_does_not_hide_unrelated_reports():
+    assert rule_based_intent("Thank  you, the app crashes") == ("playback_bug", True)

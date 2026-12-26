@@ -149,3 +149,22 @@ def test_polite_refund_status_questions_get_the_same_billing_reply(monkeypatch):
         assert result.intent == "billing_charge", text
         assert result.decision == "escalate", text
         assert result.reply == direct.reply, text
+
+
+def test_wrapped_refund_followups_keep_the_same_routing_and_reply(monkeypatch):
+    monkeypatch.setenv("AGENT_REPLY_MODE", "compose")
+    agent = SupportAgent(_StubRetriever())
+    for text, expected in (
+        ("Thanks! Where is my{}refund?", "billing_charge"),
+        ("Thank you, my refund hasn't{}arrived.", "billing_charge"),
+        ("Thanks! Where is my refund? I received my{}refund today.", "other"),
+        ("Thank{}you, my payment failed yesterday. It went through today.", "other"),
+    ):
+        direct = agent.run(text.format(" "))
+        assert direct.intent == expected
+        for separator in ("\n", "\u00a0", "  "):
+            message = text.format(separator)
+            result = agent.run(message)
+            assert result.intent == direct.intent, message
+            assert result.decision == direct.decision, message
+            assert result.reply == direct.reply, message

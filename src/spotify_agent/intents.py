@@ -355,17 +355,19 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
     t = _fold_apostrophes(str(text if text is not None else "")).lower()
     original = str(text if text is not None else "")
 
+    # A wrapped question or receipt confirmation is still one billing phrase.
+    gratitude_text = " ".join(t.split())
     # Resolved / gratitude — even if the tweet casually mentions past hacking.
-    if re.search(
+    gratitude = re.compile(
         r"^(thanks|thank you|done thanks|sure! will do)|"
         r"thanks (mate|spotify|for (helping|now|replying))|"
         r"(that )?seems to have worked,? thanks|"
         r"you('re| are) (a )?lifesaver|all good now",
-        t.strip(),
-    ):
+    )
+    if gratitude.search(gratitude_text):
         # Treat a greeting without a comma as a clause boundary for both
         # the first report and any resolution before a historical report.
-        t = re.sub(r"^(thanks|thank you)(?:\s*[-–—]\s*|\s+)", r"\1, ", t.strip())
+        billing_text = re.sub(r"^(thanks|thank you)(?:\s*[-–—]\s*|\s+)", r"\1, ", gratitude_text)
         # Keep question marks in the preceding text when checking for resolution.
         refund_status = (
             rf"(?:where(?: is|'s) my {_REFUND_SUBJECT}|"
@@ -379,9 +381,11 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             rf"(?:(?P<incident>{_REPEATED_CHARGE}|(?P<failed_payment>{_FAILED_PAYMENT}))|"
             rf"(?P<refund_status>(?:(?:thanks|thank you)\s+)?{refund_status})|"
             r"(?:can|could|how do) i (?:please )?(?:get|request) (?:a |my )?(?:full )?refund)\b",
-            t,
+            billing_text,
         ))
         if followups:
+            # Match offsets and outcome slices must use the same text.
+            t = billing_text
             last = followups[-1]
             # Only a closing confirmation describes the final incident. A
             # comma or full stop can introduce another billing complaint.
@@ -503,7 +507,10 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                         return "billing_charge", True
             if not resolved:
                 return "billing_charge", True
-        if not re.search(r"\bstill\b|please help|can't|cannot|need (help|to)", t):
+        # Without a billing follow-up, preserve the original gratitude check.
+        if (followups or gratitude.search(t.strip())) and not re.search(
+            r"\bstill\b|please help|can't|cannot|need (help|to)", t
+        ):
             return "other", False
 
     billing_signal = bool(
