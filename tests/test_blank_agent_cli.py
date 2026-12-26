@@ -25,3 +25,19 @@ def test_blank_text_returns_usage_error_before_system_setup(system, blank):
     assert "--text: must contain non-whitespace characters" in result.stderr
     assert not result.stdout
     assert "Traceback" not in result.stderr
+
+
+@pytest.mark.parametrize(("args", "code"), [(["--help"], 0), (["--text", " "], 2)])
+def test_argument_handling_without_site_packages(args, code):
+    result = subprocess.run(
+        [sys.executable, "-I", "-S", str(ROOT / "scripts/03_run_agent.py"), *args],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert result.returncode == code, result.stderr
+    if code == 0:
+        assert "--text" in result.stdout
+    else:
+        assert "--text: must contain non-whitespace characters" in result.stderr
