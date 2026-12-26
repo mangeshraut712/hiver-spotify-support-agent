@@ -506,9 +506,9 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                     ending = re.search(outcome, prior_tail)
                     settled = closing_outcome(previous, prior_tail, ending)
                     if settled:
-                        # A retry paired with a receipt belongs to the preceding
-                        # payment failure, not to the charge that was refunded.
-                        if ending and ending["payment_success"] and not previous["failed_payment"]:
+                        # A retry can settle several failed attempts, even when
+                        # a separate refund appears later in the message.
+                        if ending and ending["payment_success"]:
                             payment_date = retry_date(ending, settled)
                         # A refund follow-up closes the underlying charge at
                         # the receipt date, regardless of a later payment retry.

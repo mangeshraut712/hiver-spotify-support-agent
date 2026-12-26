@@ -1009,3 +1009,17 @@ def test_unrelated_payment_or_delivery_does_not_redate_an_older_charge():
     ):
         text = f"Thanks, I was charged twice last week {detail} today. I got my refund yesterday."
         assert rule_based_intent(text) == ("other", False), text
+
+
+def test_repeated_payment_failures_keep_their_retry_before_an_unrelated_refund():
+    for retry in ("it went through", "my payment succeeded", "it went through on retry"):
+        text = f"Thanks, my payment failed yesterday. My payment failed again today but {retry} today."
+        history = " I was charged twice last week. I got my refund last week."
+        assert rule_based_intent(text) == ("other", False)
+        assert rule_based_intent(text + history) == ("other", False)
+        stale = text.replace(f"{retry} today", f"{retry} last week")
+        assert rule_based_intent(stale + history) == ("billing_charge", True)
+        separate = text.replace("my payment failed yesterday", "I was charged twice yesterday")
+        assert rule_based_intent(separate + history) == ("billing_charge", True)
+        earlier = f"Thanks, my payment failed today. My payment failed again yesterday but {retry} yesterday."
+        assert rule_based_intent(earlier + " I was charged twice today. I got my refund today.") == ("billing_charge", True)
