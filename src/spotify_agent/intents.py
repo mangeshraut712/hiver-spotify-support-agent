@@ -468,7 +468,7 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
             )
             payment_success = r"(?P<payment_success>(?:then )?(?:it |my payment )?(?:went through|succeeded)(?: on retry)?)"
             receipt_prefix = rf"(?:\s+(?:yet|{time_label}))?[.,!?;:]*\s*(?:but |and )?"
-            outcome = (
+            outcome = re.compile(
                 boundary
                 + rf"(?:(?P<general>{general}|i (?:fixed|resolved) it)|"
                 rf"{payment_success}|"
@@ -478,18 +478,26 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 + qualifier + closing
             )
 
-            def charge_outcome(message: str) -> re.Match | None:
-                # A successful retry cannot reverse a charge. Look for a
-                # separate confirmation immediately before the retry.
-                match = re.search(outcome, message)
-                return match if match and not match["payment_success"] else None
+            def preceding_outcome(message: str, match: re.Match, *, payment: bool) -> re.Match | None:
+                # Only walk consecutive confirmations. An unanswered question
+                # or intervening complaint breaks the chain.
+                while match.start():
+                    stop = match.start()
+                    while stop and message[stop - 1] in " ,;:":
+                        stop -= 1
+                    preceding = outcome.search(message, 0, stop)
+                    if not preceding or bool(preceding["payment_success"]) == payment:
+                        return preceding
+                    match = preceding
+                return None
 
             def closing_outcome(
                 incident: re.Match, message: str, match: re.Match | None
             ) -> re.Match | None:
                 if match and match["payment_success"] and not incident["failed_payment"]:
+                    preceding = preceding_outcome(message, match, payment=False)
                     message = message[:match.start()].rstrip(" ,;:")
-                    match = charge_outcome(message)
+                    match = preceding
                 if not match and incident["refund_status"] and re.search(
                     r"\bi (?:had not|hadn't|did not|didn't) (?:get|receive|received|gotten) ",
                     incident["refund_status"],
@@ -552,14 +560,12 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 end = previous.start()
                 if previous is not last:
                     prior_tail = observation.sub("", prior_tail)
-                ending = re.search(outcome, prior_tail)
+                ending = outcome.search(prior_tail)
                 # A confirmation and retry may appear in either order. Check the
                 # failure against the retry and the charge against the receipt.
                 retry = ending if ending and ending["payment_success"] else None
                 if ending and not retry:
-                    preceding = re.search(outcome, prior_tail[:ending.start()].rstrip(" ,;:"))
-                    if preceding and preceding["payment_success"]:
-                        retry = preceding
+                    retry = preceding_outcome(prior_tail, ending, payment=True)
                 elif not ending and previous["refund_status"]:
                     # A short receipt ("it arrived") needs the refund question
                     # as context. Allow one intervening retry, never free text.
@@ -593,7 +599,7 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                         has_retry = True
                         if previous["failed_payment"]:
                             receipt = (
-                                charge_outcome(prior_tail[:retry.start()].rstrip(" ,;:"))
+                                preceding_outcome(prior_tail, retry, payment=False)
                                 if retry is ending else ending
                             )
                     if receipt:

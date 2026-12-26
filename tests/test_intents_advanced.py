@@ -1233,3 +1233,27 @@ def test_neutral_bank_check_does_not_hide_a_settlement_before_another_report():
             for suffix in ("last week.", "today?", "today. It failed again today."):
                 text = f"{prefix} {suffix} {context}. {history}"
                 assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_successful_retry_survives_multiple_trailing_confirmations():
+    history = " My payment failed last week. It went through last week."
+    for suffix in (
+        ". I got my refund yesterday. All good yesterday.",
+        " and it's fixed yesterday. I received my refund yesterday. Thanks!",
+        ". It was resolved yesterday. My refund arrived yesterday. All good yesterday.",
+    ):
+        text = f"Thanks, my payment failed today. It went through today{suffix}"
+        for tail in ("", history):
+            assert rule_based_intent(text + tail) == ("other", False), text
+            stale = text.replace("through today", "through last week")
+            assert rule_based_intent(stale + tail) == ("billing_charge", True), stale
+            question = text.replace("through today", "through today?")
+            assert rule_based_intent(question + tail) == ("billing_charge", True), question
+
+
+def test_multiple_retries_cannot_replace_or_hide_a_refund_date():
+    tail = " It went through yesterday. My payment succeeded today."
+    current = "Thanks, I was charged twice today. I got my refund today."
+    assert rule_based_intent(current + tail) == ("other", False)
+    assert rule_based_intent(current.replace("refund today", "refund yesterday") + tail) == ("billing_charge", True)
+    assert rule_based_intent(current + " It failed again today." + tail) == ("billing_charge", True)
