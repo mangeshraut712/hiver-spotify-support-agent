@@ -269,9 +269,19 @@ _REFUND_EVENT = re.compile(
 
 
 def _billing_outcome_predates_incident(
-    text: str, time_label: str, outcome: str, *, refund: bool = False, receipt: bool = False
+    text: str,
+    time_label: str,
+    outcome: str,
+    *,
+    reported: str | None,
+    refund: bool = False,
+    receipt: bool = False,
 ) -> bool:
     """Compare the receipt with the original report and subsequent missing reports."""
+    # The caller sliced off the report itself. Restore its leading date to
+    # the first clause so an invoice period cannot override the event date.
+    if reported:
+        text = f"{reported} {text}"
     text = re.sub(rf"[ap]\.m\.(?=\s+{time_label}\b)", " ", text)
     # Keep "I checked today's invoice" attached to the incident so the
     # invoice can supply a missing date. A plain bank check stands alone.
@@ -456,11 +466,8 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                             or _billing_time_before(historical[1], confirmation["when"])
                         ):
                             return confirmation
-                if match and match["when"] and incident["reported"]:
-                    if _billing_time_before(match["when"], incident["reported"]):
-                        return None
                 if match and match["when"] and _billing_outcome_predates_incident(
-                    message[:match.start()], time_label, match["when"],
+                    message[:match.start()], time_label, match["when"], reported=incident["reported"],
                     refund=bool(incident["refund_status"]), receipt=bool(match.groupdict().get("receipt")),
                 ):
                     return None
@@ -499,10 +506,9 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                         return "billing_charge", True
                     if not when:
                         continue
-                    if previous["reported"] and _billing_time_before(when, previous["reported"]):
-                        return "billing_charge", True
                     if _billing_outcome_predates_incident(
-                        prior_tail, time_label, when, refund=bool(previous["refund_status"])
+                        prior_tail, time_label, when, reported=previous["reported"],
+                        refund=bool(previous["refund_status"]),
                     ):
                         return "billing_charge", True
             if not resolved:

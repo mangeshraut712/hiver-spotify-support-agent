@@ -941,3 +941,28 @@ def test_a_later_billing_report_keeps_its_own_date():
 
 def test_billing_whitespace_handling_does_not_hide_unrelated_reports():
     assert rule_based_intent("Thank  you, the app crashes") == ("playback_bug", True)
+
+
+def test_leading_incident_dates_take_priority_over_invoice_periods():
+    for report, resolution in (
+        ("I was charged twice for today's invoice", "I got my refund yesterday."),
+        ("my payment failed for today's invoice", "It went through yesterday."),
+        ("I was charged twice and I checked today's invoice", "My refund arrived yesterday."),
+    ):
+        for date in ("yesterday", "yesterday,", "last week"):
+            text = f"Thanks, {date} {report}. {resolution}"
+            assert rule_based_intent(text) == ("other", False), text
+        for date in ("", "today "):
+            text = f"Thanks, {date}{report}. {resolution}"
+            assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_leading_date_applies_only_to_its_own_billing_report():
+    opening = "Thanks, yesterday I was charged twice for today's invoice."
+    for tail in (
+        "Where is my refund? It arrived yesterday.",
+        "My payment failed today. I got my refund yesterday. My payment succeeded today.",
+    ):
+        assert rule_based_intent(f"{opening} {tail}") == ("other", False), tail
+    repeated = f"{opening} It happened again today. My refund arrived yesterday."
+    assert rule_based_intent(repeated) == ("billing_charge", True)
