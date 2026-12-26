@@ -413,3 +413,20 @@ def test_payment_success_preserves_an_adjacent_explicit_resolution():
         "Thanks, I was charged twice. It's fixed? My payment succeeded.",
     ):
         assert rule_based_intent(text) == ("billing_charge", True), text
+
+
+def test_incident_dates_exclude_invoice_periods_and_later_clauses():
+    for text in (
+        "Thanks, my payment failed for last week's invoice today. It went through yesterday.",
+        "Thanks, my payment failed today for last week. It went through yesterday.",
+        "Thanks, my payment failed at 9 a.m. today. It went through yesterday.",
+        "Thanks, I was charged twice at 3 p.m. yesterday. I got my refund last week.",
+    ):
+        assert rule_based_intent(text) == ("billing_charge", True), text
+
+    for text in (
+        "Thanks, my payment failed, I checked today. It went through yesterday.",
+        "Thanks, my payment failed for today's invoice yesterday. It went through yesterday.",
+        "Thanks, my payment failed at 9 a.m. I checked today. It went through yesterday.",
+    ):
+        assert rule_based_intent(text) == ("other", False), text

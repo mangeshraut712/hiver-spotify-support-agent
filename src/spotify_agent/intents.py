@@ -262,11 +262,20 @@ def rule_based_intent(text: str) -> tuple[str, bool]:
                 if not resolved or resolved["payment_success"]:
                     return "billing_charge", True
             if resolved and resolved["when"]:
-                # Modifiers and commas may precede the date. Ignore timestamps
-                # in later sentences and in the confirmation itself.
-                incident_text = re.split(r"[.!?;]", tail[:resolved.start()], maxsplit=1)[0]
-                dated = re.search(rf"\b({time_label})\b", incident_text)
-                if dated and _billing_time_before(resolved["when"], dated[1]):
+                # Keep a date immediately after a clock abbreviation or comma,
+                # but stop before another clause ("I checked today").
+                incident_text = re.sub(
+                    rf"[ap]\.m\.(?=\s+{time_label}\b)", " ", tail[:resolved.start()]
+                )
+                clause = re.split(rf"[.!?;]|,(?!\s*{time_label}\b)", incident_text, maxsplit=1)[0]
+                # A billing period ("for last week's invoice") isn't the event date.
+                dates = re.finditer(rf"\b{time_label}\b", clause)
+                when = next((
+                    date[0] for date in dates
+                    if not clause[date.end():].startswith("'s")
+                    and not re.search(r"\bfor\s+(?:the\s+)?$", clause[:date.start()])
+                ), None)
+                if when and _billing_time_before(resolved["when"], when):
                     return "billing_charge", True
             if not resolved and last.group("incident"):
                 historical = re.fullmatch(rf"\s+({past_time})" + closing, tail)
